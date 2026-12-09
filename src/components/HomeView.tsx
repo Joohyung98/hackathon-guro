@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import FilterBar from "@/components/FilterBar";
 import KakaoMap from "@/components/KakaoMap";
 import PlaceList from "@/components/PlaceList";
+import RandomPicker from "@/components/RandomPicker";
 import { useCurrentLocation, type LocationStatus } from "@/hooks/useCurrentLocation";
 import { usePlaces } from "@/hooks/usePlaces";
 import { DEFAULT_LOCATION } from "@/lib/constants";
@@ -22,6 +23,7 @@ export default function HomeView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [radius, setRadius] = useState<number>(DEFAULT_RADIUS);
   const [category, setCategory] = useState<Category | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // 위치를 받으면 지도를 내 위치로 이동
   const { location, status, request } = useCurrentLocation({ onLocate: setCenter });
 
@@ -29,14 +31,18 @@ export default function HomeView() {
   const origin = location ?? (status === "loading" ? null : DEFAULT_LOCATION);
   const { places, total, loading, error } = usePlaces(origin, radius, category);
 
-  // 필터를 바꾸면 이전 선택은 해제
+  // 필터를 바꾸면 이전 선택은 해제하고 목록을 맨 위로
+  const resetSelection = () => {
+    setSelectedId(null);
+    listRef.current?.scrollTo({ top: 0 });
+  };
   const changeRadius = (r: number) => {
     setRadius(r);
-    setSelectedId(null);
+    resetSelection();
   };
   const changeCategory = (c: Category | null) => {
     setCategory(c);
-    setSelectedId(null);
+    resetSelection();
   };
 
   const goToMyLocation = () => {
@@ -67,6 +73,8 @@ export default function HomeView() {
           </div>
         )}
 
+        <RandomPicker places={places} disabled={loading} onPick={setSelectedId} />
+
         <button
           type="button"
           onClick={goToMyLocation}
@@ -87,7 +95,7 @@ export default function HomeView() {
           category={category}
           onCategoryChange={changeCategory}
         />
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
           <PlaceList
             places={places}
             total={total}
