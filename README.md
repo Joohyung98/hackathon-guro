@@ -27,7 +27,12 @@ Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · 카카오맵 JavaScri
    ```
    NEXT_PUBLIC_KAKAO_MAP_KEY=JavaScript_키
    KAKAO_REST_API_KEY=REST_API_키
+   # 선택: 주차 정보 자동 확인 (없으면 '같은 건물 주차장' 확인만 동작)
+   GOOGLE_PLACES_API_KEY=구글_Places_API_키
    ```
+
+   구글 키: Google Cloud 콘솔에서 결제 계정 연결 → **Places API (New)** 사용 설정 → API 키 발급(API 제한: Places API (New)).
+   주차 정보(`parkingOptions`)는 Enterprise + Atmosphere 등급 요금이 적용돼요.
 
 3. 실행
 

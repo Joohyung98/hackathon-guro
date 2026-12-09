@@ -125,10 +125,18 @@ export async function searchNearbyPlaces({ lat, lng, radius, category }: NearbyP
   const base = { origin: { lat, lng }, radius, sort: "distance" as const };
 
   if (!category) {
-    return kakaoSearch({ ...base, endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "FD6" } });
+    return kakaoSearch({
+      ...base,
+      endpoint: CATEGORY_ENDPOINT,
+      query: { category_group_code: "FD6" },
+    });
   }
   if (category === "카페") {
-    return kakaoSearch({ ...base, endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "CE7" } });
+    return kakaoSearch({
+      ...base,
+      endpoint: CATEGORY_ENDPOINT,
+      query: { category_group_code: "CE7" },
+    });
   }
 
   const result = await kakaoSearch({
@@ -161,7 +169,15 @@ export async function searchKeyword({ query, origin, foodOnly }: KeywordParams) 
 }
 
 /** 기준 위치 반경 안의 주차장(PK6)을 가까운 순으로 최대 15개 */
-export async function searchParking({ lat, lng, radius }: { lat: number; lng: number; radius: number }) {
+export async function searchParking({
+  lat,
+  lng,
+  radius,
+}: {
+  lat: number;
+  lng: number;
+  radius: number;
+}) {
   return kakaoSearch({
     endpoint: CATEGORY_ENDPOINT,
     query: { category_group_code: "PK6" },
@@ -170,4 +186,40 @@ export async function searchParking({ lat, lng, radius }: { lat: number; lng: nu
     sort: "distance",
     pages: 1,
   });
+}
+
+/** "서울 구로구 구일로10길 27" → "서울구로구구일로10길27" (공백 차이 무시) */
+const normalizeAddress = (a: string) => a.replace(/\s+/g, "");
+
+/**
+ * 가게와 주소(도로명 또는 지번)가 같은 주차장 = 같은 건물 주차장.
+ * 가게 반경 150m만 본다. 없으면 null
+ */
+export async function findBuildingParking({
+  lat,
+  lng,
+  address,
+}: {
+  lat: number;
+  lng: number;
+  address: string;
+}): Promise<Place | null> {
+  const target = normalizeAddress(address);
+  if (!target) return null;
+  const { documents } = await fetchPage(
+    {
+      endpoint: CATEGORY_ENDPOINT,
+      query: { category_group_code: "PK6" },
+      origin: { lat, lng },
+      radius: 150,
+      sort: "distance",
+    },
+    1,
+  );
+  const match = documents.find(
+    (d) =>
+      (d.road_address_name && normalizeAddress(d.road_address_name) === target) ||
+      (d.address_name && normalizeAddress(d.address_name) === target),
+  );
+  return match ? toPlace(match) : null;
 }

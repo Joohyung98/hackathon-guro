@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import NearbyParking from "@/components/NearbyParking";
+import NearbyParking, { kakaoRouteUrl } from "@/components/NearbyParking";
 import PhotoStrip from "@/components/PhotoStrip";
 import { usePlaceInfo } from "@/hooks/usePlaceInfo";
+import { useParkingStatus } from "@/hooks/useParkingStatus";
+import { canPark } from "@/lib/parking-auto";
 import { useVisits } from "@/hooks/useVisits";
 import { formatDateKey, todayKey } from "@/lib/dates";
 import { menuImageQuery, placeImageQuery } from "@/lib/image-query";
@@ -21,6 +23,7 @@ export default function PlaceDetail({ place }: { place: Place }) {
 
   const visitCount = stats.placeCount.get(place.id) ?? 0;
   const parking = info?.parking;
+  const status = useParkingStatus(place);
 
   return (
     <div className="space-y-4 px-4 pt-1 pb-4" onClick={(e) => e.stopPropagation()}>
@@ -50,18 +53,38 @@ export default function PlaceDetail({ place }: { place: Place }) {
       {/* 주차 */}
       <section>
         <h3 className={sectionTitle}>주차</h3>
-        {parking === "yes" && !editingParking ? (
-          <div className="flex items-center gap-2">
-            <span className="rounded-md bg-blue-100 px-2 py-1 text-sm font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
-              🅿️ 주차가능
-            </span>
-            <button
-              type="button"
-              onClick={() => setEditingParking(true)}
-              className="text-xs text-neutral-500 underline underline-offset-2"
-            >
-              변경
-            </button>
+        {canPark(status) && !editingParking ? (
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="rounded-md bg-blue-100 px-2 py-1 text-sm font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                🅿️ {status.kind === "building" ? "건물 주차장" : "주차가능"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setEditingParking(true)}
+                className="text-xs text-neutral-500 underline underline-offset-2"
+              >
+                변경
+              </button>
+            </div>
+            {status.source === "google" && (
+              <p className="text-xs text-neutral-500">
+                구글 정보{status.options?.length ? ` · ${status.options.join(", ")}` : ""}
+              </p>
+            )}
+            {status.source === "building" && status.lot && (
+              <p className="text-xs text-neutral-500">
+                같은 건물 주차장 (추정) · {status.lot.name}{" "}
+                <a
+                  href={kakaoRouteUrl(status.lot)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue-600 dark:text-blue-400"
+                >
+                  길찾기 →
+                </a>
+              </p>
+            )}
           </div>
         ) : (
           <>
@@ -92,11 +115,17 @@ export default function PlaceDetail({ place }: { place: Place }) {
                 </button>
               ))}
             </div>
-            {parking !== "yes" && (
+            {!canPark(status) && (
               <>
                 <p className="mb-1.5 text-xs text-neutral-500">
-                  {parking === "no" ? "가게에 주차장이 없어요. " : ""}근처 주차장 (반경 500m) ·
-                  지도에 🅿️로 표시돼요
+                  {status.checking
+                    ? "주차 정보 확인 중… "
+                    : status.kind === "no"
+                      ? status.source === "google"
+                        ? "구글 정보: 가게 주차 공간 없음. "
+                        : "가게에 주차장이 없어요. "
+                      : ""}
+                  근처 주차장 (반경 500m) · 지도에 🅿️로 표시돼요
                 </p>
                 <NearbyParking lat={place.lat} lng={place.lng} />
               </>

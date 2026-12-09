@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePlaceInfos } from "@/hooks/usePlaceInfo";
+import { useParkingStatus } from "@/hooks/useParkingStatus";
+import { canPark } from "@/lib/parking-auto";
 import type { Place, PlacesResponse } from "@/lib/types";
 
 export const PARKING_RADIUS = 500;
@@ -60,12 +61,12 @@ const NO_SPOTS: Place[] = [];
 
 /**
  * 지도 "주차 모드"에 넘길 주차장 목록.
- * 선택한 가게가 주차 불가·모름이면 근처 주차장(불러오는 중엔 빈 배열), 아니면 null.
+ * 선택한 가게가 주차 불가·모름이면 (직접 표시·자동 확인 모두 반영) 근처 주차장(불러오는 중엔 빈 배열), 아니면 null.
  */
 export function useParkingFocus(places: Place[], selectedId: string | null) {
-  const infos = usePlaceInfos();
   const selected = selectedId ? places.find((p) => p.id === selectedId) : undefined;
-  const needsParking = !!selected && infos.get(selected.id)?.parking !== "yes";
+  const status = useParkingStatus(selected);
+  const needsParking = !!selected && !canPark(status);
   const { places: spots } = useNearbyParking(needsParking ? selected : null);
   if (!needsParking) return null;
   return spots ?? NO_SPOTS;

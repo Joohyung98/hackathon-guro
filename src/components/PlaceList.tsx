@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import PlaceDetail from "@/components/PlaceDetail";
 import PlaceThumb from "@/components/PlaceThumb";
 import SaveButton from "@/components/SaveButton";
-import { usePlaceInfos } from "@/hooks/usePlaceInfo";
+import { useInView } from "@/hooks/useInView";
+import { useParkingStatus } from "@/hooks/useParkingStatus";
 import { useVisits } from "@/hooks/useVisits";
 import { formatDistance } from "@/lib/format";
 import type { Place } from "@/lib/types";
@@ -22,18 +23,43 @@ type Props = {
   empty?: React.ReactNode;
 };
 
-/** 주차 가능 표시한 가게의 P 아이콘 */
-function ParkingIcon() {
-  return (
-    <span
-      role="img"
-      aria-label="주차가능"
-      title="주차가능"
-      className="flex h-5 w-5 shrink-0 items-center justify-center self-center rounded bg-blue-600 text-xs font-black text-white"
-    >
-      P
-    </span>
-  );
+/**
+ * 이름 옆 P 아이콘. 화면에 보일 때 자동 확인을 요청한다.
+ * 주차 가능(직접 표시·구글) → 파란 P, 같은 건물 주차장 → 테두리 P
+ */
+function ParkingMark({ place }: { place: Place }) {
+  const [ref, inView] = useInView<HTMLSpanElement>();
+  const parking = useParkingStatus(place, inView);
+  const base =
+    "flex h-5 w-5 shrink-0 items-center justify-center self-center rounded text-xs font-black";
+  if (parking.kind === "yes") {
+    return (
+      <span
+        ref={ref}
+        role="img"
+        aria-label="주차가능"
+        title="주차가능"
+        className={`${base} bg-blue-600 text-white`}
+      >
+        P
+      </span>
+    );
+  }
+  if (parking.kind === "building") {
+    return (
+      <span
+        ref={ref}
+        role="img"
+        aria-label="건물 주차장"
+        title={`건물 주차장 (추정)${parking.lot ? ` · ${parking.lot.name}` : ""}`}
+        className={`${base} border-[1.5px] border-blue-500 text-blue-600 dark:text-blue-400`}
+      >
+        P
+      </span>
+    );
+  }
+  // 아이콘이 없을 때도 화면 진입을 알 수 있게 빈 표식
+  return <span ref={ref} aria-hidden className="w-0 self-center" />;
 }
 
 export default function PlaceList({
@@ -47,7 +73,6 @@ export default function PlaceList({
 }: Props) {
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
   const { stats } = useVisits();
-  const infos = usePlaceInfos();
 
   // 상세를 접고, 그 가게가 목록에서 보이는 위치로
   const goBack = (id: string) => {
@@ -89,7 +114,6 @@ export default function PlaceList({
         {places.map((place) => {
           const selected = place.id === selectedId;
           const visits = stats.placeCount.get(place.id) ?? 0;
-          const canPark = infos.get(place.id)?.parking === "yes";
           return (
             <li
               key={place.id}
@@ -125,7 +149,7 @@ export default function PlaceList({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
                       <span className="truncate font-semibold">{place.name}</span>
-                      {canPark && <ParkingIcon />}
+                      <ParkingMark place={place} />
                       <span className="shrink-0 text-xs text-neutral-500">{place.category}</span>
                     </div>
                     <p className="mt-0.5 truncate text-sm text-neutral-500">{place.address}</p>
