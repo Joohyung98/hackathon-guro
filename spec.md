@@ -48,6 +48,8 @@
   - 서버 API 라우트(`/api/places`)에서 호출해 REST 키를 숨김
   - `GET https://dapi.kakao.com/v2/local/search/category.json?category_group_code=FD6&x={lng}&y={lat}&radius={m}&sort=distance`
   - 헤더: `Authorization: KakaoAK {REST_API_KEY}`
+  - 카카오는 한 검색에 **최대 45개**(15개 × 3페이지)까지만 내려줌. 거리순이라 밀집 지역에서는 반경을 넓혀도 가까운 45곳만 나옴
+  - 카테고리 필터는 키워드 검색 API(`search/keyword.json?query=한식&category_group_code=FD6`)로 카테고리별 45곳을 따로 받아 해결 (5단계)
 - **위치:** `navigator.geolocation`
 - **저장:** localStorage (MVP), 이후 Prisma로 확장 가능
 - **배포:** Vercel
@@ -69,7 +71,8 @@
 type Place = {
   id: string;          // 카카오 장소 ID
   name: string;        // place_name
-  category: string;    // category_name 마지막 단계 (예: "국밥")
+  mainCategory: string; // category_name 두 번째 단계 (예: "한식") — 필터용
+  category: string;    // category_name 마지막 단계 (예: "국밥") — 표시용
   address: string;     // road_address_name || address_name
   phone?: string;
   lat: number;         // y
@@ -93,7 +96,7 @@ type SavedPlace = Place & {
 0. [x] **준비 (직접):** 카카오 개발자 앱 생성, JavaScript 키 / REST 키 발급, 도메인 등록, `.env.local` 작성
 1. [x] **지도 띄우기:** 카카오맵 SDK 로드, 메인 화면에 기본 위치 지도 표시
 2. [x] **현재 위치:** 위치 권한 요청 → 내 위치로 지도 이동 + 내 위치 마커
-3. [ ] **주변 검색 API:** `/api/places?lat=&lng=&radius=` 라우트 구현 (카카오 로컬 API 호출 → `Place[]` 반환)
+3. [x] **주변 검색 API:** `/api/places?lat=&lng=&radius=` 라우트 구현 (카카오 로컬 API 호출 → `Place[]` 반환)
 4. [ ] **목록 + 마커:** 검색 결과를 지도 마커와 목록으로 표시, 목록 클릭 시 해당 마커로 이동
 5. [ ] **필터:** 반경, 카테고리 필터
 6. [ ] **랜덤 추천:** 버튼 클릭 → 하나 뽑아 강조 표시
