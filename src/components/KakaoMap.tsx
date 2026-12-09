@@ -90,6 +90,8 @@ export default function KakaoMap({
   const [map, setMap] = useState<kakao.maps.Map | null>(null);
   const [error, setError] = useState<string | null>(null);
   const markersRef = useRef(new Map<string, kakao.maps.Marker>());
+  /** 전체 가게가 보이는 범위 (선택 해제 시 복귀용) */
+  const allBoundsRef = useRef<kakao.maps.LatLngBounds | null>(null);
   const onSelectRef = useRef(onSelect);
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -193,6 +195,7 @@ export default function KakaoMap({
       markers.set(place.id, marker);
       bounds.extend(position);
     }
+    allBoundsRef.current = places.length > 0 ? bounds : null;
     if (places.length > 0) map.setBounds(bounds, 40, 40, 40, 40);
 
     return () => {
@@ -202,6 +205,15 @@ export default function KakaoMap({
     // 위치가 바뀔 때마다 범위를 다시 맞추지 않도록 places만 본다 (기준점이 바뀌면 places도 새로 온다)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, places]);
+
+  // 선택을 해제하면(뒤로 가기·다시 누름) 전체 가게가 보이는 범위로 복귀
+  const prevSelectedRef = useRef(selectedId);
+  useEffect(() => {
+    const prev = prevSelectedRef.current;
+    prevSelectedRef.current = selectedId;
+    if (!map || !prev || selectedId || !allBoundsRef.current) return;
+    map.setBounds(allBoundsRef.current, 40, 40, 40, 40);
+  }, [map, selectedId]);
 
   const selectedPlace = selectedId ? places.find((p) => p.id === selectedId) : undefined;
   const parkingMode = !!selectedPlace && parkingSpots !== null;

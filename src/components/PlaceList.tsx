@@ -22,6 +22,20 @@ type Props = {
   empty?: React.ReactNode;
 };
 
+/** 주차 가능 표시한 가게의 P 아이콘 */
+function ParkingIcon() {
+  return (
+    <span
+      role="img"
+      aria-label="주차가능"
+      title="주차가능"
+      className="flex h-5 w-5 shrink-0 items-center justify-center self-center rounded bg-blue-600 text-xs font-black text-white"
+    >
+      P
+    </span>
+  );
+}
+
 export default function PlaceList({
   places,
   loading = false,
@@ -34,6 +48,12 @@ export default function PlaceList({
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
   const { stats } = useVisits();
   const infos = usePlaceInfos();
+
+  // 상세를 접고, 그 가게가 목록에서 보이는 위치로
+  const goBack = (id: string) => {
+    onSelect(null);
+    requestAnimationFrame(() => itemRefs.current.get(id)?.scrollIntoView({ block: "nearest" }));
+  };
 
   // 지도에서 마커를 누르면 목록의 해당 항목이 보이도록 스크롤
   useEffect(() => {
@@ -83,6 +103,17 @@ export default function PlaceList({
                   : "hover:bg-neutral-50 dark:hover:bg-neutral-900"
               }`}
             >
+              {selected && (
+                <div className="sticky top-0 z-10 border-b border-neutral-200 bg-white/95 px-2 py-1.5 backdrop-blur dark:border-neutral-800 dark:bg-neutral-950/95">
+                  <button
+                    type="button"
+                    onClick={() => goBack(place.id)}
+                    className="flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  >
+                    <span aria-hidden>←</span> 목록으로
+                  </button>
+                </div>
+              )}
               <div className="flex items-start">
                 <button
                   type="button"
@@ -94,22 +125,14 @@ export default function PlaceList({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
                       <span className="truncate font-semibold">{place.name}</span>
+                      {canPark && <ParkingIcon />}
                       <span className="shrink-0 text-xs text-neutral-500">{place.category}</span>
                     </div>
                     <p className="mt-0.5 truncate text-sm text-neutral-500">{place.address}</p>
-                    {(visits > 0 || canPark) && (
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {visits > 0 && (
-                          <span className="rounded bg-amber-100 px-1.5 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                            방문 {visits}회
-                          </span>
-                        )}
-                        {canPark && (
-                          <span className="rounded bg-blue-100 px-1.5 text-xs font-medium text-blue-800 dark:bg-blue-950 dark:text-blue-200">
-                            🅿️ 주차가능
-                          </span>
-                        )}
-                      </div>
+                    {visits > 0 && (
+                      <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                        방문 {visits}회
+                      </span>
                     )}
                   </div>
                   {place.distance !== undefined && (
