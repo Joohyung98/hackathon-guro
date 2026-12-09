@@ -25,15 +25,6 @@ type KakaoResponse = {
   documents: KakaoDocument[];
 };
 
-export type SearchParams = {
-  lat: number;
-  lng: number;
-  /** 미터, 최대 20000 */
-  radius: number;
-  /** 없으면 전체 음식점 */
-  category?: Category | null;
-};
-
 export class KakaoApiError extends Error {
   constructor(
     message: string,
@@ -60,31 +51,31 @@ function toPlace(doc: KakaoDocument): Place {
   };
 }
 
-/**
- * 카테고리에 맞는 카카오 API 호출 방법을 고른다.
- * - 전체: 음식점(FD6) 카테고리 검색
- * - 카페: 카페(CE7) 카테고리 검색
- * - 그 외: "한식" 같은 키워드 검색 (음식점 한정). 카테고리 검색은 거리순 45개만 주기 때문에
- *   전체 결과에서 거르면 몇 개 안 남는다. 키워드 검색은 해당 분류만 45개를 받을 수 있다.
- */
-function buildRequest(params: SearchParams) {
-  const { category } = params;
-  if (!category) return { endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "FD6" } };
-  if (category === "카페") return { endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "CE7" } };
-  return { endpoint: KEYWORD_ENDPOINT, query: { category_group_code: "FD6", query: category } };
-}
+type KakaoRequest = {
+  endpoint: string;
+  /** category_group_code, query 등 */
+  query: Record<string, string>;
+  /** 기준 위치. 있으면 거리(distance)가 함께 온다 */
+  origin?: { lat: number; lng: number };
+  /** 미터, 최대 20000. origin이 있을 때만 의미가 있다 */
+  radius?: number;
+  sort?: "distance" | "accuracy";
+  /** 가져올 페이지 수 (1~3) */
+  pages?: number;
+};
 
-async function fetchPage(params: SearchParams, page: number): Promise<KakaoResponse> {
+async function fetchPage(req: KakaoRequest, page: number): Promise<KakaoResponse> {
   const apiKey = process.env.KAKAO_REST_API_KEY;
   if (!apiKey) throw new KakaoApiError("KAKAO_REST_API_KEY가 설정되지 않았어요.", 500);
 
-  const { endpoint, query } = buildRequest(params);
-  const url = new URL(endpoint);
-  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
-  url.searchParams.set("x", String(params.lng));
-  url.searchParams.set("y", String(params.lat));
-  url.searchParams.set("radius", String(params.radius));
-  url.searchParams.set("sort", "distance");
+  const url = new URL(req.endpoint);
+  for (const [k, v] of Object.entries(req.query)) url.searchParams.set(k, v);
+  if (req.origin) {
+    url.searchParams.set("x", String(req.origin.lng));
+    url.searchParams.set("y", String(req.origin.lat));
+  }
+  if (req.radius) url.searchParams.set("radius", String(req.radius));
+  url.searchParams.set("sort", req.sort ?? "accuracy");
   url.searchParams.set("size", String(PAGE_SIZE));
   url.searchParams.set("page", String(page));
 
@@ -95,26 +86,88 @@ async function fetchPage(params: SearchParams, page: number): Promise<KakaoRespo
   return res.json();
 }
 
-/** 기준 위치 반경 안의 음식점을 거리순으로 최대 45개 가져온다. */
-export async function searchNearbyPlaces(params: SearchParams) {
-  const first = await fetchPage(params, 1);
-  const pageCount = Math.min(MAX_PAGES, Math.ceil(first.meta.pageable_count / PAGE_SIZE));
+/** 여러 페이지를 받아 합치고 중복을 제거한다. */
+async function kakaoSearch(req: KakaoRequest) {
+  const first = await fetchPage(req, 1);
+  const maxPages = Math.min(MAX_PAGES, req.pages ?? MAX_PAGES);
+  const pageCount = Math.min(maxPages, Math.ceil(first.meta.pageable_count / PAGE_SIZE));
 
   const rest = await Promise.all(
-    Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => fetchPage(params, i + 2)),
+    Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => fetchPage(req, i + 2)),
   );
 
   // 페이지 사이에 같은 장소가 섞여 들어오는 경우를 대비해 중복 제거
   const seen = new Set<string>();
-  let places = [first, ...rest]
+  const places = [first, ...rest]
     .flatMap((r) => r.documents)
     .filter((d) => !seen.has(d.id) && seen.add(d.id))
     .map(toPlace);
 
-  // 키워드 검색은 이름에만 걸린 가게도 섞여 오므로(예: "일식" → 이자카야) 대분류가 맞는 것만 남김
-  if (buildRequest(params).endpoint === KEYWORD_ENDPOINT) {
-    places = places.filter((p) => p.mainCategory === params.category);
+  return { places, total: first.meta.total_count };
+}
+
+export type NearbyParams = {
+  lat: number;
+  lng: number;
+  radius: number;
+  /** 없으면 전체 음식점 */
+  category?: Category | null;
+};
+
+/**
+ * 기준 위치 반경 안의 음식점을 거리순으로 최대 45개 가져온다.
+ * - 전체: 음식점(FD6) 카테고리 검색
+ * - 카페: 카페(CE7) 카테고리 검색
+ * - 그 외: "한식" 같은 키워드 검색 (음식점 한정). 카테고리 검색은 거리순 45개만 주기 때문에
+ *   전체 결과에서 거르면 몇 개 안 남는다. 키워드 검색은 해당 분류만 45개를 받을 수 있다.
+ */
+export async function searchNearbyPlaces({ lat, lng, radius, category }: NearbyParams) {
+  const base = { origin: { lat, lng }, radius, sort: "distance" as const };
+
+  if (!category) {
+    return kakaoSearch({ ...base, endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "FD6" } });
+  }
+  if (category === "카페") {
+    return kakaoSearch({ ...base, endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "CE7" } });
   }
 
-  return { places, total: first.meta.total_count };
+  const result = await kakaoSearch({
+    ...base,
+    endpoint: KEYWORD_ENDPOINT,
+    query: { category_group_code: "FD6", query: category },
+  });
+  // 키워드 검색은 이름에만 걸린 가게도 섞여 오므로(예: "일식" → 이자카야) 대분류가 맞는 것만 남김
+  return { ...result, places: result.places.filter((p) => p.mainCategory === category) };
+}
+
+export type KeywordParams = {
+  query: string;
+  /** 있으면 가까운 곳이 먼저 나온다 */
+  origin?: { lat: number; lng: number };
+  /** 음식점만 */
+  foodOnly?: boolean;
+};
+
+/** 장소명·역·건물 키워드 검색 (도착지, 방문 기록 추가에 사용). 최대 15개 */
+export async function searchKeyword({ query, origin, foodOnly }: KeywordParams) {
+  return kakaoSearch({
+    endpoint: KEYWORD_ENDPOINT,
+    query: foodOnly ? { query, category_group_code: "FD6" } : { query },
+    origin,
+    // 기준 위치가 있어도 정확도순: 멀어도 이름이 정확히 맞는 곳이 먼저 나오게
+    sort: "accuracy",
+    pages: 1,
+  });
+}
+
+/** 기준 위치 반경 안의 주차장(PK6)을 가까운 순으로 최대 15개 */
+export async function searchParking({ lat, lng, radius }: { lat: number; lng: number; radius: number }) {
+  return kakaoSearch({
+    endpoint: CATEGORY_ENDPOINT,
+    query: { category_group_code: "PK6" },
+    origin: { lat, lng },
+    radius,
+    sort: "distance",
+    pages: 1,
+  });
 }
