@@ -38,9 +38,13 @@ export default function HomeView() {
   });
 
   const [destination, setDestination] = useState<Place | null>(null);
+  // 지도에서 누른 위치: pending은 확정 전(📌+버튼), picked는 검색 기준으로 정한 위치
+  const [pendingPoint, setPendingPoint] = useState<LatLng | null>(null);
+  const [pickedPoint, setPickedPoint] = useState<LatLng | null>(null);
 
-  // 검색 기준: 도착지 > 내 위치 > (위치 확인이 끝났는데 없으면) 기본 위치
-  const origin = destination ?? location ?? (status === "loading" ? null : DEFAULT_LOCATION);
+  // 검색 기준: 지도에서 고른 위치 또는 도착지(둘 중 하나만 있음) > 내 위치 > (위치 확인이 끝났는데 없으면) 기본 위치
+  const origin =
+    pickedPoint ?? destination ?? location ?? (status === "loading" ? null : DEFAULT_LOCATION);
   const { places, total, loading, error } = usePlaces(origin, radius, category);
 
   // 랜덤 후보: 취향 위주면 취향에 맞는 곳만 (없으면 전체)
@@ -67,18 +71,48 @@ export default function HomeView() {
 
   const chooseDestination = (place: Place | null) => {
     setDestination(place);
+    setPickedPoint(null);
+    setPendingPoint(null);
     setCenter(place ? { lat: place.lat, lng: place.lng } : { ...(location ?? DEFAULT_LOCATION) });
     resetSelection();
   };
 
+  // 📌 "이 근처 맛집 찾기": 누른 위치를 검색 기준으로 (도착지는 해제)
+  const confirmPoint = () => {
+    if (!pendingPoint) return;
+    setPickedPoint(pendingPoint);
+    setDestination(null);
+    setPendingPoint(null);
+    setCenter(pendingPoint);
+    resetSelection();
+  };
+
+  const clearPickedPoint = () => {
+    setPickedPoint(null);
+    setCenter({ ...(location ?? DEFAULT_LOCATION) });
+    resetSelection();
+  };
+
+  // 📍: 지도 위치·도착지를 해제하고 내 위치 기준으로
   const goToMyLocation = () => {
+    if (pickedPoint || destination) {
+      setPickedPoint(null);
+      setDestination(null);
+      setPendingPoint(null);
+      resetSelection();
+    }
     if (location)
       setCenter({ ...location }); // 새 객체 → 지도를 다시 이동
     else request();
   };
 
-  // 도착지 기준으로 보고 있을 때는 내 위치 안내를 숨긴다
-  const statusText = destination ? null : STATUS_TEXT[status];
+  const selectPlace = (id: string | null) => {
+    setSelectedId(id);
+    if (id) setPendingPoint(null);
+  };
+
+  // 도착지·지도 위치 기준으로 보고 있을 때는 내 위치 안내를 숨긴다
+  const statusText = destination || pickedPoint ? null : STATUS_TEXT[status];
 
   // 주차 불가·모름 가게를 고르면 지도에 그 가게 + 근처 주차장만
   const parkingSpots = useParkingFocus(places, selectedId);
@@ -91,10 +125,15 @@ export default function HomeView() {
           myLocation={location}
           places={places}
           selectedId={selectedId}
-          onSelect={setSelectedId}
+          onSelect={selectPlace}
           parkingSpots={parkingSpots}
           searchArea={origin ? { center: origin, radius } : null}
           destination={destination}
+          onMapClick={setPendingPoint}
+          pendingPoint={pendingPoint}
+          onConfirmPoint={confirmPoint}
+          onCancelPoint={() => setPendingPoint(null)}
+          pickedPoint={pickedPoint}
           className="h-full"
         />
 
@@ -105,7 +144,30 @@ export default function HomeView() {
             onSelect={chooseDestination}
             onClear={() => chooseDestination(null)}
           />
+          {pickedPoint && (
+            <div className="flex justify-center">
+              <p className="flex items-center gap-1 rounded-full bg-white/95 py-1 pr-1 pl-3 text-sm text-neutral-700 shadow dark:bg-neutral-900/95 dark:text-neutral-200">
+                📌 <b>지도에서 고른 위치</b> 근처
+                <button
+                  type="button"
+                  onClick={clearPickedPoint}
+                  aria-label="지도에서 고른 위치 해제"
+                  className="rounded-full px-2 py-0.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+                >
+                  ✕
+                </button>
+              </p>
+            </div>
+          )}
         </div>
+
+        {!statusText && !pickedPoint && !pendingPoint && !destination && (
+          <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-4">
+            <p className="rounded-full bg-white/85 px-3 py-1 text-xs text-neutral-600 shadow-sm dark:bg-neutral-900/85 dark:text-neutral-300">
+              지도를 누르면 그 근처 맛집을 찾을 수 있어요
+            </p>
+          </div>
+        )}
 
         {statusText && (
           <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-4">
@@ -118,7 +180,7 @@ export default function HomeView() {
         <RandomPicker
           places={pickPool}
           disabled={loading}
-          onPick={setSelectedId}
+          onPick={selectPlace}
           weightOf={(p) =>
             (mode !== "off" ? tasteWeight(p, taste) : 1) + (reviewRanks.get(p.id)?.score ?? 0)
           }
@@ -167,7 +229,7 @@ export default function HomeView() {
             loading={loading || origin === null}
             error={error}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={selectPlace}
           />
         </div>
       </section>

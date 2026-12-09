@@ -20,6 +20,14 @@ type Props = {
    * 선택한 가게 마커만 남기고 주차장을 🅿️로 표시한다. null이면 평소처럼.
    */
   parkingSpots?: Place[] | null;
+  /** 지도 빈 곳을 눌렀을 때 (누른 위치) */
+  onMapClick?: (point: LatLng) => void;
+  /** 지도에서 누른 뒤 아직 확정하지 않은 위치: 📌 + "이 근처 맛집 찾기" 버튼 */
+  pendingPoint?: LatLng | null;
+  onConfirmPoint?: () => void;
+  onCancelPoint?: () => void;
+  /** 검색 기준으로 정한 지도 위치 (📌로 표시) */
+  pickedPoint?: LatLng | null;
   /** 도착지 (🏁로 표시) */
   destination?: LatLng | null;
   /** 검색 반경을 원으로 표시 (기준 위치 + 반경 m) */
@@ -45,8 +53,48 @@ function createFlag() {
   return el;
 }
 
+function createPin() {
+  const el = document.createElement("div");
+  el.className = "text-3xl leading-none drop-shadow-md";
+  el.textContent = "📌";
+  el.title = "지도에서 고른 위치";
+  return el;
+}
+
+/** 📌 위에 "이 근처 맛집 찾기" + ✕ 말풍선 */
+function createPendingPin(onConfirm: () => void, onCancel: () => void) {
+  const el = document.createElement("div");
+  el.dataset.overlay = "";
+  el.className = "flex flex-col items-center";
+  const bubble = document.createElement("div");
+  bubble.className =
+    "mb-1 flex items-center gap-1 rounded-full bg-neutral-900 py-1 pr-1 pl-1 text-sm font-semibold whitespace-nowrap text-white shadow-lg";
+  const confirm = document.createElement("button");
+  confirm.type = "button";
+  confirm.dataset.pickConfirm = "";
+  confirm.className = "rounded-full bg-amber-500 px-3 py-1.5 active:scale-95";
+  confirm.textContent = "이 근처 맛집 찾기";
+  confirm.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onConfirm();
+  });
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.setAttribute("aria-label", "취소");
+  cancel.className = "px-2 py-1 text-neutral-300";
+  cancel.textContent = "✕";
+  cancel.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onCancel();
+  });
+  bubble.append(confirm, cancel);
+  el.append(bubble, createPin());
+  return el;
+}
+
 function createLabel(text: string) {
   const el = document.createElement("div");
+  el.dataset.overlay = "";
   el.className =
     "mb-12 max-w-48 truncate rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-semibold text-white shadow-lg";
   el.textContent = text;
@@ -83,6 +131,11 @@ export default function KakaoMap({
   searchArea,
   destination,
   parkingSpots = null,
+  onMapClick,
+  pendingPoint,
+  onConfirmPoint,
+  onCancelPoint,
+  pickedPoint,
   level = 4,
   className,
 }: Props) {
@@ -93,8 +146,10 @@ export default function KakaoMap({
   /** 전체 가게가 보이는 범위 (선택 해제 시 복귀용) */
   const allBoundsRef = useRef<kakao.maps.LatLngBounds | null>(null);
   const onSelectRef = useRef(onSelect);
+  const callbacksRef = useRef({ onMapClick, onConfirmPoint, onCancelPoint });
   useEffect(() => {
     onSelectRef.current = onSelect;
+    callbacksRef.current = { onMapClick, onConfirmPoint, onCancelPoint };
   });
 
   // 지도 생성 (최초 1회)
@@ -144,6 +199,103 @@ export default function KakaoMap({
     });
     return () => overlay.setMap(null);
   }, [map, myLocation]);
+
+  // 지도 빈 곳 클릭 (마커·오버레이 클릭은 지도 클릭으로 오지 않는다)
+  useEffect(() => {
+    if (!map) return;
+    const handler = (e: kakao.maps.event.MouseEvent) =>
+      callbacksRef.current.onMapClick?.({ lat: e.latLng.getLat(), lng: e.latLng.getLng() });
+    kakao.maps.event.addListener(map, "click", handler);
+    return () => kakao.maps.event.removeListener(map, "click", handler);
+  }, [map]);
+
+  // 터치 탭: 카카오맵은 터치에서 click을 보내지 않아 직접 감지한다
+  // (짧게, 거의 움직이지 않고, 한 손가락으로 누른 경우만. 드래그·확대는 무시)
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!map || !el) return;
+    const active = new Set<number>();
+    let start: { id: number; x: number; y: number; t: number; multi: boolean } | null = null;
+
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      active.add(e.pointerId);
+      if (active.size === 1)
+        start = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, multi: false };
+      else if (start) start.multi = true;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      active.delete(e.pointerId);
+      const s = start;
+      if (!s || s.id !== e.pointerId) return;
+      start = null;
+      const moved = Math.hypot(e.clientX - s.x, e.clientY - s.y);
+      if (s.multi || moved > 10 || e.timeStamp - s.t > 500) return;
+      // 마커·오버레이(가게 이름, 🅿️, 📌 버튼)를 누른 경우는 제외
+      const target = e.target as HTMLElement;
+      if (target.closest("a, button, [data-overlay]")) return;
+      if (target instanceof HTMLImageElement && target.src.includes("marker")) return;
+      const rect = el.getBoundingClientRect();
+      const latlng = map
+        .getProjection()
+        .coordsFromContainerPoint(
+          new kakao.maps.Point(e.clientX - rect.left, e.clientY - rect.top),
+        );
+      callbacksRef.current.onMapClick?.({ lat: latlng.getLat(), lng: latlng.getLng() });
+    };
+    const onCancel = (e: PointerEvent) => {
+      active.delete(e.pointerId);
+      if (start?.id === e.pointerId) start = null;
+    };
+    el.addEventListener("pointerdown", onDown, true);
+    el.addEventListener("pointerup", onUp, true);
+    el.addEventListener("pointercancel", onCancel, true);
+    return () => {
+      el.removeEventListener("pointerdown", onDown, true);
+      el.removeEventListener("pointerup", onUp, true);
+      el.removeEventListener("pointercancel", onCancel, true);
+    };
+  }, [map]);
+
+  // 확정 전 📌 + 버튼
+  useEffect(() => {
+    if (!map || !pendingPoint) return;
+    const position = new kakao.maps.LatLng(pendingPoint.lat, pendingPoint.lng);
+    // 말풍선(가로 약 200px)이 지도 가장자리에서 잘리면 핀이 가운데 오도록 이동
+    const el = containerRef.current;
+    if (el) {
+      const { x, y } = map.getProjection().containerPointFromCoords(position);
+      const edge = 110;
+      if (x < edge || x > el.clientWidth - edge || y < 140) map.panTo(position);
+    }
+    const overlay = new kakao.maps.CustomOverlay({
+      position,
+      content: createPendingPin(
+        () => callbacksRef.current.onConfirmPoint?.(),
+        () => callbacksRef.current.onCancelPoint?.(),
+      ),
+      map,
+      yAnchor: 1,
+      zIndex: 200,
+      clickable: true,
+    });
+    return () => overlay.setMap(null);
+  }, [map, pendingPoint]);
+
+  // 검색 기준으로 정한 지도 위치 📌
+  useEffect(() => {
+    if (!map || !pickedPoint) return;
+    const overlay = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(pickedPoint.lat, pickedPoint.lng),
+      content: createPin(),
+      map,
+      xAnchor: 0.3,
+      yAnchor: 1,
+      zIndex: 20,
+    });
+    return () => overlay.setMap(null);
+  }, [map, pickedPoint]);
 
   // 도착지 표시
   useEffect(() => {

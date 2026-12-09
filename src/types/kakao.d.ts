@@ -24,8 +24,26 @@ declare namespace kakao.maps {
     getCenter(): LatLng;
     setLevel(level: number): void;
     getLevel(): number;
-    setBounds(bounds: LatLngBounds, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number): void;
+    setBounds(
+      bounds: LatLngBounds,
+      paddingTop?: number,
+      paddingRight?: number,
+      paddingBottom?: number,
+      paddingLeft?: number,
+    ): void;
     relayout(): void;
+    getProjection(): MapProjection;
+  }
+
+  class Point {
+    constructor(x: number, y: number);
+  }
+
+  interface MapProjection {
+    /** 지도 컨테이너 기준 픽셀 좌표 → 위경도 */
+    coordsFromContainerPoint(point: Point): LatLng;
+    /** 위경도 → 지도 컨테이너 기준 픽셀 좌표 */
+    containerPointFromCoords(latlng: LatLng): { x: number; y: number };
   }
 
   interface MarkerOptions {
@@ -76,8 +94,12 @@ declare namespace kakao.maps {
   }
 
   namespace event {
-    function addListener(target: object, type: string, handler: () => void): void;
-    function removeListener(target: object, type: string, handler: () => void): void;
+    /** 지도 클릭 등 마우스 이벤트 (마커 클릭에는 인자가 없다) */
+    interface MouseEvent {
+      latLng: LatLng;
+    }
+    function addListener(target: object, type: string, handler: (e: MouseEvent) => void): void;
+    function removeListener(target: object, type: string, handler: (e: MouseEvent) => void): void;
   }
 
   function load(callback: () => void): void;
