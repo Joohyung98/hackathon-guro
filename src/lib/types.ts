@@ -23,3 +23,10 @@ export type PlacesResponse = {
   /** 반경 안 전체 음식점 수 (카카오는 최대 45개까지만 내려줌) */
   total: number;
 };
+
+/** 즐겨찾기한 음식점 (localStorage "my-places") */
+export type SavedPlace = Place & {
+  savedAt: string; // ISO 날짜
+  rating?: number; // 1~5 (추가 기능)
+  memo?: string; // (추가 기능)
+};

@@ -98,7 +98,7 @@ export default function HomeView() {
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
           <PlaceList
             places={places}
-            total={total}
+            summary={`가까운 순 ${places.length}곳${total > places.length ? ` (반경 안 전체 ${total}곳)` : ""}`}
             loading={loading || origin === null}
             error={error}
             selectedId={selectedId}

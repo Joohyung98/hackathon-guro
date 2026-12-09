@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import SaveButton from "@/components/SaveButton";
 import { formatDistance } from "@/lib/format";
 import type { Place } from "@/lib/types";
 
@@ -9,6 +10,7 @@ type Props = {
   disabled?: boolean;
   /** 최종으로 뽑힌 가게 (지도 강조·목록 선택에 사용) */
   onPick: (id: string) => void;
+  label?: string;
 };
 
 const ROLL_DURATION = 1000; // ms
@@ -19,7 +21,7 @@ function pickRandom(places: Place[], excludeId?: string | null) {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-export default function RandomPicker({ places, disabled, onPick }: Props) {
+export default function RandomPicker({ places, disabled, onPick, label = "🎲 오늘 뭐 먹지?" }: Props) {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [rollingName, setRollingName] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -72,14 +74,19 @@ export default function RandomPicker({ places, disabled, onPick }: Props) {
           ) : (
             picked && (
               <>
-                <p className="text-xs font-medium text-amber-600">오늘은 여기 어때요? 🎉</p>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="truncate text-lg font-bold">{picked.name}</span>
-                  <span className="shrink-0 text-sm text-neutral-500">{picked.category}</span>
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-amber-600">오늘은 여기 어때요? 🎉</p>
+                    <div className="mt-1 flex items-baseline gap-2">
+                      <span className="truncate text-lg font-bold">{picked.name}</span>
+                      <span className="shrink-0 text-sm text-neutral-500">{picked.category}</span>
+                    </div>
+                    <p className="truncate text-sm text-neutral-500">
+                      {[formatDistance(picked.distance), picked.address].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <SaveButton place={picked} className="-mt-1 -mr-2" />
                 </div>
-                <p className="truncate text-sm text-neutral-500">
-                  {formatDistance(picked.distance)} · {picked.address}
-                </p>
                 <div className="mt-3 flex gap-2">
                   <button
                     type="button"
@@ -118,7 +125,7 @@ export default function RandomPicker({ places, disabled, onPick }: Props) {
           disabled={disabled || places.length === 0}
           className="pointer-events-auto rounded-full bg-amber-500 px-6 py-3 text-base font-bold text-white shadow-lg transition active:scale-95 disabled:bg-neutral-400 disabled:shadow-none"
         >
-          🎲 오늘 뭐 먹지?
+          {label}
         </button>
       )}
     </div>
