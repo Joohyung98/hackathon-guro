@@ -46,15 +46,22 @@ export type Visit = {
   createdAt: string;
 };
 
-export type MenuItem = { name: string; price?: string };
-
-/** 음식점별 사용자 등록 정보 (IndexedDB, key: 장소 ID) */
+/** 음식점별 사용자 표시 정보 (IndexedDB, key: 장소 ID) */
 export type PlaceInfo = {
-  /** 대표 메뉴 사진 (data URL) */
-  photo?: string;
-  /** 메뉴판 사진 (data URL) */
-  menuPhoto?: string;
-  menu?: MenuItem[];
   parking?: "yes" | "no";
   updatedAt: string;
+};
+
+/** 이미지 검색 결과 (/api/images) */
+export type ImageResult = {
+  /** 카카오 CDN 썸네일 */
+  thumbnail: string;
+  /** 원본 이미지 주소 (출처 사이트) */
+  image: string;
+  /** 출처 이름 (예: 네이버블로그) */
+  source: string;
+  /** 출처 글 주소 */
+  link: string;
+  width: number;
+  height: number;
 };

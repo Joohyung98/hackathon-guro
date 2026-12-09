@@ -4,8 +4,8 @@ import { createStore, del, entries, set } from "idb-keyval";
 import type { PlaceInfo } from "./types";
 
 /**
- * 음식점별 사용자 등록 정보 (사진·메뉴·주차).
- * 사진은 용량이 커서 localStorage 대신 IndexedDB에 저장한다.
+ * 음식점별 사용자 표시 정보 (주차 가능 여부).
+ * 처음엔 사진·메뉴도 저장해서 IndexedDB를 썼고, 지금은 주차 표시만 남았다.
  * 화면에서는 메모리에 올려둔 Map을 useSyncExternalStore로 구독한다.
  */
 const EMPTY = new Map<string, PlaceInfo>();
@@ -28,8 +28,23 @@ async function load() {
   if (loaded) return;
   loaded = true;
   try {
-    const all = await entries<string, PlaceInfo>(store());
-    emit(new Map(all));
+    const all = await entries<string, PlaceInfo & Record<string, unknown>>(store());
+    const next = new Map<string, PlaceInfo>();
+    for (const [id, info] of all) {
+      // 예전 버전의 사진·메뉴 데이터는 지운다 (spec 23단계)
+      if ("photo" in info || "menuPhoto" in info || "menu" in info) {
+        if (info.parking) {
+          const cleaned: PlaceInfo = { parking: info.parking, updatedAt: info.updatedAt };
+          next.set(id, cleaned);
+          void set(id, cleaned, store());
+        } else {
+          void del(id, store());
+        }
+      } else {
+        next.set(id, info);
+      }
+    }
+    emit(next);
   } catch {
     // IndexedDB를 못 쓰는 환경(일부 사생활 보호 모드)은 빈 상태로 둔다
   }
@@ -50,7 +65,7 @@ export async function updatePlaceInfo(id: string, patch: Partial<Omit<PlaceInfo,
   for (const k of Object.keys(merged) as (keyof PlaceInfo)[]) {
     if (merged[k] === undefined) delete merged[k];
   }
-  const empty = !merged.photo && !merged.menuPhoto && !merged.menu?.length && !merged.parking;
+  const empty = !merged.parking;
 
   const next = new Map(snapshot);
   if (empty) next.delete(id);

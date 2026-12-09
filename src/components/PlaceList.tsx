@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import PlaceDetail from "@/components/PlaceDetail";
+import PlaceThumb from "@/components/PlaceThumb";
 import SaveButton from "@/components/SaveButton";
-import { usePlaceInfos } from "@/hooks/usePlaceInfo";
 import { useVisits } from "@/hooks/useVisits";
 import { formatDistance } from "@/lib/format";
 import type { Place } from "@/lib/types";
@@ -31,7 +31,6 @@ export default function PlaceList({
   empty = "조건에 맞는 음식점이 없어요. 반경을 넓히거나 다른 카테고리를 골라보세요.",
 }: Props) {
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
-  const infos = usePlaceInfos();
   const { stats } = useVisits();
 
   // 지도에서 마커를 누르면 목록의 해당 항목이 보이도록 스크롤
@@ -67,7 +66,6 @@ export default function PlaceList({
       <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
         {places.map((place) => {
           const selected = place.id === selectedId;
-          const photo = infos.get(place.id)?.photo;
           const visits = stats.placeCount.get(place.id) ?? 0;
           return (
             <li
@@ -87,10 +85,7 @@ export default function PlaceList({
                   aria-expanded={selected}
                   className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left"
                 >
-                  {photo && (
-                    // eslint-disable-next-line @next/next/no-img-element -- 사용자가 올린 data URL
-                    <img src={photo} alt="" className="h-12 w-12 shrink-0 rounded-md object-cover" />
-                  )}
+                  <PlaceThumb place={place} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
                       <span className="truncate font-semibold">{place.name}</span>
