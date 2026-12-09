@@ -68,11 +68,8 @@ export type ImageResult = {
 
 /** 주차 가능 자동 확인 결과 (/api/parking-check) */
 export type ParkingCheck = {
-  /** yes: 구글 주차 가능, building: 같은 건물 주차장, no: 구글 주차 불가 */
-  status: "yes" | "building" | "no" | "unknown";
-  source: "google" | "building" | null;
-  /** 구글 주차 종류 (예: "무료 주차장") */
-  options?: string[];
+  /** building: 가게와 주소가 같은 주차장이 있음 */
+  status: "building" | "unknown";
   /** 같은 건물 주차장 */
   lot?: { name: string; lat: number; lng: number };
 };

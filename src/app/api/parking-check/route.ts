@@ -4,7 +4,7 @@ import { checkParking } from "@/lib/parking-check";
 
 /**
  * GET /api/parking-check?id=…&name=…&address=…&lat=…&lng=…
- * 가게의 주차 가능 여부를 자동으로 추정한다 (같은 건물 주차장 → 구글 parkingOptions).
+ * 가게와 주소가 같은 주차장(같은 건물 주차장)이 있는지 확인한다.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;

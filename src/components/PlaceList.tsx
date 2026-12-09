@@ -25,7 +25,7 @@ type Props = {
 
 /**
  * 이름 옆 P 아이콘. 화면에 보일 때 자동 확인을 요청한다.
- * 주차 가능(직접 표시·구글) → 파란 P, 같은 건물 주차장 → 테두리 P
+ * 주차 가능(직접 표시) → 파란 P, 같은 건물 주차장 → 테두리 P
  */
 function ParkingMark({ place }: { place: Place }) {
   const [ref, inView] = useInView<HTMLSpanElement>();

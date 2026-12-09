@@ -34,10 +34,9 @@ export function saveParkingCheck(id: string, check: ParkingCheck) {
 
 /** 화면에 보여줄 주차 상태: 직접 고른 값 > 자동 확인 결과 */
 export type EffectiveParking = {
-  /** yes·building이면 "주차 가능"으로 취급 (지도 주차 모드 아님) */
+  /** yes(직접 표시)·building(같은 건물 주차장)이면 "주차 가능"으로 취급 (지도 주차 모드 아님) */
   kind: "yes" | "building" | "no" | "unknown";
-  source: "manual" | "google" | "building" | null;
-  options?: string[];
+  source: "manual" | "building" | null;
   lot?: ParkingCheck["lot"];
 };
 
@@ -46,8 +45,8 @@ export function effectiveParking(
   auto: ParkingCheck | undefined,
 ): EffectiveParking {
   if (manual) return { kind: manual, source: "manual" };
-  if (!auto) return { kind: "unknown", source: null };
-  return { kind: auto.status, source: auto.source, options: auto.options, lot: auto.lot };
+  if (auto?.status === "building") return { kind: "building", source: "building", lot: auto.lot };
+  return { kind: "unknown", source: null };
 }
 
 export const canPark = (p: EffectiveParking) => p.kind === "yes" || p.kind === "building";

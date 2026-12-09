@@ -67,11 +67,6 @@ export default function PlaceDetail({ place }: { place: Place }) {
                 변경
               </button>
             </div>
-            {status.source === "google" && (
-              <p className="text-xs text-neutral-500">
-                구글 정보{status.options?.length ? ` · ${status.options.join(", ")}` : ""}
-              </p>
-            )}
             {status.source === "building" && status.lot && (
               <p className="text-xs text-neutral-500">
                 같은 건물 주차장 (추정) · {status.lot.name}{" "}
@@ -121,9 +116,7 @@ export default function PlaceDetail({ place }: { place: Place }) {
                   {status.checking
                     ? "주차 정보 확인 중… "
                     : status.kind === "no"
-                      ? status.source === "google"
-                        ? "구글 정보: 가게 주차 공간 없음. "
-                        : "가게에 주차장이 없어요. "
+                      ? "가게에 주차장이 없어요. "
                       : ""}
                   근처 주차장 (반경 500m) · 지도에 🅿️로 표시돼요
                 </p>
