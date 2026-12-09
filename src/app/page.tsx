@@ -1,4 +1,4 @@
-import KakaoMap from "@/components/KakaoMap";
+import HomeView from "@/components/HomeView";
 
 export default function Home() {
   return (
@@ -7,7 +7,7 @@ export default function Home() {
         <h1 className="text-lg font-bold">오늘 뭐 먹지? 🍚</h1>
       </header>
 
-      <KakaoMap className="flex-1" />
+      <HomeView />
     </main>
   );
 }
