@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import PlaceDetail from "@/components/PlaceDetail";
 import SaveButton from "@/components/SaveButton";
+import { usePlaceInfos } from "@/hooks/usePlaceInfo";
+import { useVisits } from "@/hooks/useVisits";
 import { formatDistance } from "@/lib/format";
 import type { Place } from "@/lib/types";
 
@@ -10,7 +13,8 @@ type Props = {
   loading?: boolean;
   error?: string | null;
   selectedId: string | null;
-  onSelect: (id: string) => void;
+  /** 선택한 항목을 다시 누르면 null (접기) */
+  onSelect: (id: string | null) => void;
   /** 목록 위 요약 문구 */
   summary?: string;
   /** 결과가 없을 때 보여줄 내용 */
@@ -27,11 +31,13 @@ export default function PlaceList({
   empty = "조건에 맞는 음식점이 없어요. 반경을 넓히거나 다른 카테고리를 골라보세요.",
 }: Props) {
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
+  const infos = usePlaceInfos();
+  const { stats } = useVisits();
 
   // 지도에서 마커를 누르면 목록의 해당 항목이 보이도록 스크롤
   useEffect(() => {
     if (!selectedId) return;
-    itemRefs.current.get(selectedId)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    itemRefs.current.get(selectedId)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [selectedId]);
 
   if (loading) {
@@ -61,6 +67,8 @@ export default function PlaceList({
       <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
         {places.map((place) => {
           const selected = place.id === selectedId;
+          const photo = infos.get(place.id)?.photo;
+          const visits = stats.placeCount.get(place.id) ?? 0;
           return (
             <li
               key={place.id}
@@ -68,42 +76,42 @@ export default function PlaceList({
                 if (el) itemRefs.current.set(place.id, el);
                 else itemRefs.current.delete(place.id);
               }}
-              className={`flex items-start transition-colors ${
-                selected
-                  ? "bg-amber-50 dark:bg-amber-950/40"
-                  : "hover:bg-neutral-50 dark:hover:bg-neutral-900"
+              className={`scroll-mt-2 transition-colors ${
+                selected ? "bg-amber-50/60 dark:bg-amber-950/20" : "hover:bg-neutral-50 dark:hover:bg-neutral-900"
               }`}
             >
-              <button
-                type="button"
-                onClick={() => onSelect(place.id)}
-                className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-2">
-                    <span className="truncate font-semibold">{place.name}</span>
-                    <span className="shrink-0 text-xs text-neutral-500">{place.category}</span>
-                  </div>
-                  <p className="mt-0.5 truncate text-sm text-neutral-500">{place.address}</p>
-                  {selected && (
-                    <a
-                      href={place.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="mt-2 inline-block text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
-                    >
-                      카카오맵에서 보기 →
-                    </a>
+              <div className="flex items-start">
+                <button
+                  type="button"
+                  onClick={() => onSelect(selected ? null : place.id)}
+                  aria-expanded={selected}
+                  className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left"
+                >
+                  {photo && (
+                    // eslint-disable-next-line @next/next/no-img-element -- 사용자가 올린 data URL
+                    <img src={photo} alt="" className="h-12 w-12 shrink-0 rounded-md object-cover" />
                   )}
-                </div>
-                {place.distance !== undefined && (
-                  <span className="shrink-0 text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                    {formatDistance(place.distance)}
-                  </span>
-                )}
-              </button>
-              <SaveButton place={place} className="mt-2 mr-2" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="truncate font-semibold">{place.name}</span>
+                      <span className="shrink-0 text-xs text-neutral-500">{place.category}</span>
+                    </div>
+                    <p className="mt-0.5 truncate text-sm text-neutral-500">{place.address}</p>
+                    {visits > 0 && (
+                      <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                        방문 {visits}회
+                      </span>
+                    )}
+                  </div>
+                  {place.distance !== undefined && (
+                    <span className="shrink-0 text-sm font-medium text-neutral-700 dark:text-neutral-300">
+                      {formatDistance(place.distance)}
+                    </span>
+                  )}
+                </button>
+                <SaveButton place={place} className="mt-2 mr-2" />
+              </div>
+              {selected && <PlaceDetail place={place} />}
             </li>
           );
         })}

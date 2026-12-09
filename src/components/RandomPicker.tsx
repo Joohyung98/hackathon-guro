@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import SaveButton from "@/components/SaveButton";
 import { formatDistance } from "@/lib/format";
+import { pickWeighted } from "@/lib/recommend";
 import type { Place } from "@/lib/types";
 
 type Props = {
@@ -11,17 +12,25 @@ type Props = {
   /** 최종으로 뽑힌 가게 (지도 강조·목록 선택에 사용) */
   onPick: (id: string) => void;
   label?: string;
+  /** 있으면 가중치 랜덤 (취향 반영) */
+  weightOf?: (place: Place) => number;
+  /** 결과 카드에 보여줄 추천 이유 */
+  reasonOf?: (place: Place) => string | null;
 };
 
 const ROLL_DURATION = 1000; // ms
 const ROLL_TICK = 70; // ms
 
-function pickRandom(places: Place[], excludeId?: string | null) {
-  const pool = places.length > 1 ? places.filter((p) => p.id !== excludeId) : places;
-  return pool[Math.floor(Math.random() * pool.length)];
-}
+const uniform = () => 1;
 
-export default function RandomPicker({ places, disabled, onPick, label = "🎲 오늘 뭐 먹지?" }: Props) {
+export default function RandomPicker({
+  places,
+  disabled,
+  onPick,
+  label = "🎲 오늘 뭐 먹지?",
+  weightOf,
+  reasonOf,
+}: Props) {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [rollingName, setRollingName] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -38,7 +47,7 @@ export default function RandomPicker({ places, disabled, onPick, label = "🎲 �
 
   const roll = () => {
     if (places.length === 0 || rolling) return;
-    const result = pickRandom(places, pickedId);
+    const result = pickWeighted(places, weightOf ?? uniform, pickedId)!;
     const finish = () => {
       stopTimer();
       setRollingName(null);
@@ -54,10 +63,10 @@ export default function RandomPicker({ places, disabled, onPick, label = "🎲 �
 
     setPickedId(null);
     const startedAt = Date.now();
-    setRollingName(pickRandom(places).name);
+    setRollingName(pickWeighted(places, uniform)!.name);
     timerRef.current = setInterval(() => {
       if (Date.now() - startedAt >= ROLL_DURATION) finish();
-      else setRollingName(pickRandom(places).name);
+      else setRollingName(pickWeighted(places, uniform)!.name);
     }, ROLL_TICK);
   };
 
@@ -76,7 +85,14 @@ export default function RandomPicker({ places, disabled, onPick, label = "🎲 �
               <>
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium text-amber-600">오늘은 여기 어때요? 🎉</p>
+                    <p className="text-xs font-medium text-amber-600">
+                      오늘은 여기 어때요? 🎉
+                      {reasonOf?.(picked) && (
+                        <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-900/60 dark:text-amber-100">
+                          {reasonOf(picked)}
+                        </span>
+                      )}
+                    </p>
                     <div className="mt-1 flex items-baseline gap-2">
                       <span className="truncate text-lg font-bold">{picked.name}</span>
                       <span className="shrink-0 text-sm text-neutral-500">{picked.category}</span>

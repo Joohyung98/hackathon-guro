@@ -8,6 +8,8 @@ type Props = {
   onRadiusChange: (radius: number) => void;
   category: Category | null;
   onCategoryChange: (category: Category | null) => void;
+  /** 방문 기록이 있을 때만 넘긴다 */
+  taste?: { enabled: boolean; onToggle: () => void };
 };
 
 const chip = (active: boolean) =>
@@ -17,7 +19,13 @@ const chip = (active: boolean) =>
       : "border-neutral-300 text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
   }`;
 
-export default function FilterBar({ radius, onRadiusChange, category, onCategoryChange }: Props) {
+export default function FilterBar({
+  radius,
+  onRadiusChange,
+  category,
+  onCategoryChange,
+  taste,
+}: Props) {
   return (
     <div className="space-y-2 border-b border-neutral-200 py-3 dark:border-neutral-800">
       {/* 카테고리: 가로 스크롤 */}
@@ -55,6 +63,21 @@ export default function FilterBar({ radius, onRadiusChange, category, onCategory
             {formatDistance(r)}
           </button>
         ))}
+        {taste && (
+          <button
+            type="button"
+            aria-pressed={taste.enabled}
+            onClick={taste.onToggle}
+            title="방문이 많은 카테고리·음식점이 랜덤 추천에서 더 잘 뽑혀요"
+            className={`ml-auto shrink-0 rounded-full border px-3 py-1.5 text-sm transition-colors ${
+              taste.enabled
+                ? "border-amber-500 bg-amber-500 text-white"
+                : "border-neutral-300 text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
+            }`}
+          >
+            ❤️ 취향 반영
+          </button>
+        )}
       </div>
     </div>
   );

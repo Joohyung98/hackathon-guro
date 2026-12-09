@@ -1,15 +1,18 @@
 "use client";
 
 import { useRef, useState } from "react";
+import DestinationSearch from "@/components/DestinationSearch";
 import FilterBar from "@/components/FilterBar";
 import KakaoMap from "@/components/KakaoMap";
 import PlaceList from "@/components/PlaceList";
 import RandomPicker from "@/components/RandomPicker";
 import { useCurrentLocation, type LocationStatus } from "@/hooks/useCurrentLocation";
 import { usePlaces } from "@/hooks/usePlaces";
+import { useVisits } from "@/hooks/useVisits";
 import { DEFAULT_LOCATION } from "@/lib/constants";
 import { DEFAULT_RADIUS, type Category } from "@/lib/filters";
-import type { LatLng } from "@/lib/types";
+import { tasteReason, tasteWeight } from "@/lib/recommend";
+import type { LatLng, Place } from "@/lib/types";
 
 const STATUS_TEXT: Record<LocationStatus, string | null> = {
   loading: "내 위치를 확인하는 중…",
@@ -24,11 +27,16 @@ export default function HomeView() {
   const [radius, setRadius] = useState<number>(DEFAULT_RADIUS);
   const [category, setCategory] = useState<Category | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const { stats } = useVisits();
+  const [tasteOn, setTasteOn] = useState(true);
+  const tasteActive = tasteOn && stats.total > 0;
   // 위치를 받으면 지도를 내 위치로 이동
   const { location, status, request } = useCurrentLocation({ onLocate: setCenter });
 
-  // 검색 기준: 내 위치. 위치 확인이 끝났는데 없으면 기본 위치
-  const origin = location ?? (status === "loading" ? null : DEFAULT_LOCATION);
+  const [destination, setDestination] = useState<Place | null>(null);
+
+  // 검색 기준: 도착지 > 내 위치 > (위치 확인이 끝났는데 없으면) 기본 위치
+  const origin = destination ?? location ?? (status === "loading" ? null : DEFAULT_LOCATION);
   const { places, total, loading, error } = usePlaces(origin, radius, category);
 
   // 필터를 바꾸면 이전 선택은 해제하고 목록을 맨 위로
@@ -45,12 +53,19 @@ export default function HomeView() {
     resetSelection();
   };
 
+  const chooseDestination = (place: Place | null) => {
+    setDestination(place);
+    setCenter(place ? { lat: place.lat, lng: place.lng } : { ...(location ?? DEFAULT_LOCATION) });
+    resetSelection();
+  };
+
   const goToMyLocation = () => {
     if (location) setCenter({ ...location }); // 새 객체 → 지도를 다시 이동
     else request();
   };
 
-  const statusText = STATUS_TEXT[status];
+  // 도착지 기준으로 보고 있을 때는 내 위치 안내를 숨긴다
+  const statusText = destination ? null : STATUS_TEXT[status];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -62,18 +77,34 @@ export default function HomeView() {
           selectedId={selectedId}
           onSelect={setSelectedId}
           searchArea={origin ? { center: origin, radius } : null}
+          destination={destination}
           className="h-full"
         />
 
+        <div className="absolute inset-x-0 top-3 z-30 space-y-2 px-3">
+          <DestinationSearch
+            origin={location}
+            destination={destination}
+            onSelect={chooseDestination}
+            onClear={() => chooseDestination(null)}
+          />
+        </div>
+
         {statusText && (
-          <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
+          <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-4">
             <p className="max-w-full rounded-2xl bg-white/95 px-4 py-2 text-center text-sm text-neutral-700 shadow dark:bg-neutral-900/95 dark:text-neutral-200">
               {statusText}
             </p>
           </div>
         )}
 
-        <RandomPicker places={places} disabled={loading} onPick={setSelectedId} />
+        <RandomPicker
+          places={places}
+          disabled={loading}
+          onPick={setSelectedId}
+          weightOf={tasteActive ? (p) => tasteWeight(p, stats) : undefined}
+          reasonOf={tasteActive ? (p) => tasteReason(p, stats) : undefined}
+        />
 
         <button
           type="button"
@@ -94,6 +125,7 @@ export default function HomeView() {
           onRadiusChange={changeRadius}
           category={category}
           onCategoryChange={changeCategory}
+          taste={stats.total > 0 ? { enabled: tasteOn, onToggle: () => setTasteOn((v) => !v) } : undefined}
         />
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
           <PlaceList

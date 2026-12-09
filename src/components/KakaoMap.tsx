@@ -12,7 +12,9 @@ type Props = {
   /** 마커로 표시할 음식점 */
   places?: Place[];
   selectedId?: string | null;
-  onSelect?: (id: string) => void;
+  onSelect?: (id: string | null) => void;
+  /** 도착지 (🏁로 표시) */
+  destination?: LatLng | null;
   /** 검색 반경을 원으로 표시 (기준 위치 + 반경 m) */
   searchArea?: { center: LatLng; radius: number } | null;
   /** 1(가까이) ~ 14(멀리) */
@@ -25,6 +27,14 @@ function createMyLocationDot() {
   el.className =
     "h-4 w-4 rounded-full border-2 border-white bg-blue-500 shadow-[0_0_0_6px_rgba(59,130,246,0.25)]";
   el.title = "내 위치";
+  return el;
+}
+
+function createFlag() {
+  const el = document.createElement("div");
+  el.className = "text-3xl drop-shadow-md";
+  el.textContent = "🏁";
+  el.title = "도착지";
   return el;
 }
 
@@ -43,6 +53,7 @@ export default function KakaoMap({
   selectedId,
   onSelect,
   searchArea,
+  destination,
   level = 4,
   className,
 }: Props) {
@@ -103,6 +114,20 @@ export default function KakaoMap({
     return () => overlay.setMap(null);
   }, [map, myLocation]);
 
+  // 도착지 표시
+  useEffect(() => {
+    if (!map || !destination) return;
+    const overlay = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(destination.lat, destination.lng),
+      content: createFlag(),
+      map,
+      xAnchor: 0.2,
+      yAnchor: 1,
+      zIndex: 20,
+    });
+    return () => overlay.setMap(null);
+  }, [map, destination]);
+
   // 검색 반경 원
   const areaLat = searchArea?.center.lat;
   const areaLng = searchArea?.center.lng;
@@ -128,7 +153,9 @@ export default function KakaoMap({
     if (!map) return;
     const markers = markersRef.current;
     const bounds = new kakao.maps.LatLngBounds();
-    if (myLocation) bounds.extend(new kakao.maps.LatLng(myLocation.lat, myLocation.lng));
+    // 검색 기준점(내 위치 또는 도착지)도 함께 보이게. 도착지 검색 중에는 내 위치를 넣지 않는다
+    const anchor = searchArea?.center ?? myLocation;
+    if (anchor) bounds.extend(new kakao.maps.LatLng(anchor.lat, anchor.lng));
 
     for (const place of places) {
       const position = new kakao.maps.LatLng(place.lat, place.lng);
@@ -143,7 +170,7 @@ export default function KakaoMap({
       markers.forEach((m) => m.setMap(null));
       markers.clear();
     };
-    // 내 위치가 바뀔 때마다 범위를 다시 맞추지 않도록 places만 본다
+    // 위치가 바뀔 때마다 범위를 다시 맞추지 않도록 places만 본다 (기준점이 바뀌면 places도 새로 온다)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, places]);
 
