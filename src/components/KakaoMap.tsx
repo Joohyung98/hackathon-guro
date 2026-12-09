@@ -13,6 +13,8 @@ type Props = {
   places?: Place[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** 검색 반경을 원으로 표시 (기준 위치 + 반경 m) */
+  searchArea?: { center: LatLng; radius: number } | null;
   /** 1(가까이) ~ 14(멀리) */
   level?: number;
   className?: string;
@@ -40,6 +42,7 @@ export default function KakaoMap({
   places = [],
   selectedId,
   onSelect,
+  searchArea,
   level = 4,
   className,
 }: Props) {
@@ -99,6 +102,26 @@ export default function KakaoMap({
     });
     return () => overlay.setMap(null);
   }, [map, myLocation]);
+
+  // 검색 반경 원
+  const areaLat = searchArea?.center.lat;
+  const areaLng = searchArea?.center.lng;
+  const areaRadius = searchArea?.radius;
+  useEffect(() => {
+    if (!map || areaLat === undefined || areaLng === undefined || !areaRadius) return;
+    const circle = new kakao.maps.Circle({
+      center: new kakao.maps.LatLng(areaLat, areaLng),
+      radius: areaRadius,
+      map,
+      strokeWeight: 2,
+      strokeColor: "#f59e0b",
+      strokeOpacity: 0.8,
+      strokeStyle: "dash",
+      fillColor: "#f59e0b",
+      fillOpacity: 0.06,
+    });
+    return () => circle.setMap(null);
+  }, [map, areaLat, areaLng, areaRadius]);
 
   // 음식점 마커 표시 + 전체가 보이도록 지도 범위 맞춤
   useEffect(() => {

@@ -40,7 +40,11 @@ export default function PlaceList({ places, total, loading, error, selectedId, o
   }
 
   if (places.length === 0) {
-    return <p className="p-6 text-center text-sm text-neutral-500">주변에 음식점이 없어요.</p>;
+    return (
+      <p className="p-6 text-center text-sm text-neutral-500">
+        조건에 맞는 음식점이 없어요. 반경을 넓히거나 다른 카테고리를 골라보세요.
+      </p>
+    );
   }
 
   return (

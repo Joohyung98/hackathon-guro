@@ -1,7 +1,9 @@
 // 서버 전용: KAKAO_REST_API_KEY는 NEXT_PUBLIC_ 접두사가 없어 브라우저로 노출되지 않는다.
+import type { Category } from "./filters";
 import type { Place } from "./types";
 
-const ENDPOINT = "https://dapi.kakao.com/v2/local/search/category.json";
+const CATEGORY_ENDPOINT = "https://dapi.kakao.com/v2/local/search/category.json";
+const KEYWORD_ENDPOINT = "https://dapi.kakao.com/v2/local/search/keyword.json";
 const PAGE_SIZE = 15; // 카카오 최대값
 const MAX_PAGES = 3; // 15 × 3 = 45개 (카카오가 내려주는 최대 개수)
 
@@ -28,8 +30,8 @@ export type SearchParams = {
   lng: number;
   /** 미터, 최대 20000 */
   radius: number;
-  /** 카카오 카테고리 그룹 코드. FD6 음식점, CE7 카페 */
-  categoryGroup?: "FD6" | "CE7";
+  /** 없으면 전체 음식점 */
+  category?: Category | null;
 };
 
 export class KakaoApiError extends Error {
@@ -58,12 +60,27 @@ function toPlace(doc: KakaoDocument): Place {
   };
 }
 
+/**
+ * 카테고리에 맞는 카카오 API 호출 방법을 고른다.
+ * - 전체: 음식점(FD6) 카테고리 검색
+ * - 카페: 카페(CE7) 카테고리 검색
+ * - 그 외: "한식" 같은 키워드 검색 (음식점 한정). 카테고리 검색은 거리순 45개만 주기 때문에
+ *   전체 결과에서 거르면 몇 개 안 남는다. 키워드 검색은 해당 분류만 45개를 받을 수 있다.
+ */
+function buildRequest(params: SearchParams) {
+  const { category } = params;
+  if (!category) return { endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "FD6" } };
+  if (category === "카페") return { endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "CE7" } };
+  return { endpoint: KEYWORD_ENDPOINT, query: { category_group_code: "FD6", query: category } };
+}
+
 async function fetchPage(params: SearchParams, page: number): Promise<KakaoResponse> {
   const apiKey = process.env.KAKAO_REST_API_KEY;
   if (!apiKey) throw new KakaoApiError("KAKAO_REST_API_KEY가 설정되지 않았어요.", 500);
 
-  const url = new URL(ENDPOINT);
-  url.searchParams.set("category_group_code", params.categoryGroup ?? "FD6");
+  const { endpoint, query } = buildRequest(params);
+  const url = new URL(endpoint);
+  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
   url.searchParams.set("x", String(params.lng));
   url.searchParams.set("y", String(params.lat));
   url.searchParams.set("radius", String(params.radius));
@@ -89,10 +106,15 @@ export async function searchNearbyPlaces(params: SearchParams) {
 
   // 페이지 사이에 같은 장소가 섞여 들어오는 경우를 대비해 중복 제거
   const seen = new Set<string>();
-  const places = [first, ...rest]
+  let places = [first, ...rest]
     .flatMap((r) => r.documents)
     .filter((d) => !seen.has(d.id) && seen.add(d.id))
     .map(toPlace);
+
+  // 키워드 검색은 이름에만 걸린 가게도 섞여 오므로(예: "일식" → 이자카야) 대분류가 맞는 것만 남김
+  if (buildRequest(params).endpoint === KEYWORD_ENDPOINT) {
+    places = places.filter((p) => p.mainCategory === params.category);
+  }
 
   return { places, total: first.meta.total_count };
 }

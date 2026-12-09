@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import FilterBar from "@/components/FilterBar";
 import KakaoMap from "@/components/KakaoMap";
 import PlaceList from "@/components/PlaceList";
 import { useCurrentLocation, type LocationStatus } from "@/hooks/useCurrentLocation";
 import { usePlaces } from "@/hooks/usePlaces";
 import { DEFAULT_LOCATION } from "@/lib/constants";
+import { DEFAULT_RADIUS, type Category } from "@/lib/filters";
 import type { LatLng } from "@/lib/types";
 
 const STATUS_TEXT: Record<LocationStatus, string | null> = {
@@ -15,17 +17,27 @@ const STATUS_TEXT: Record<LocationStatus, string | null> = {
   unavailable: "위치를 가져오지 못해 구로디지털단지역 기준으로 보여드려요.",
 };
 
-const RADIUS = 500;
-
 export default function HomeView() {
   const [center, setCenter] = useState<LatLng>(DEFAULT_LOCATION);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [radius, setRadius] = useState<number>(DEFAULT_RADIUS);
+  const [category, setCategory] = useState<Category | null>(null);
   // 위치를 받으면 지도를 내 위치로 이동
   const { location, status, request } = useCurrentLocation({ onLocate: setCenter });
 
   // 검색 기준: 내 위치. 위치 확인이 끝났는데 없으면 기본 위치
   const origin = location ?? (status === "loading" ? null : DEFAULT_LOCATION);
-  const { places, total, loading, error } = usePlaces(origin, RADIUS);
+  const { places, total, loading, error } = usePlaces(origin, radius, category);
+
+  // 필터를 바꾸면 이전 선택은 해제
+  const changeRadius = (r: number) => {
+    setRadius(r);
+    setSelectedId(null);
+  };
+  const changeCategory = (c: Category | null) => {
+    setCategory(c);
+    setSelectedId(null);
+  };
 
   const goToMyLocation = () => {
     if (location) setCenter({ ...location }); // 새 객체 → 지도를 다시 이동
@@ -43,6 +55,7 @@ export default function HomeView() {
           places={places}
           selectedId={selectedId}
           onSelect={setSelectedId}
+          searchArea={origin ? { center: origin, radius } : null}
           className="h-full"
         />
 
@@ -66,16 +79,24 @@ export default function HomeView() {
 
       <section
         aria-label="주변 음식점 목록"
-        className="min-h-0 flex-1 overflow-y-auto border-t border-neutral-200 md:w-96 md:flex-none md:border-t-0 md:border-l dark:border-neutral-800"
+        className="flex min-h-0 flex-1 flex-col border-t border-neutral-200 md:w-96 md:flex-none md:border-t-0 md:border-l dark:border-neutral-800"
       >
-        <PlaceList
-          places={places}
-          total={total}
-          loading={loading || origin === null}
-          error={error}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
+        <FilterBar
+          radius={radius}
+          onRadiusChange={changeRadius}
+          category={category}
+          onCategoryChange={changeCategory}
         />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <PlaceList
+            places={places}
+            total={total}
+            loading={loading || origin === null}
+            error={error}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+          />
+        </div>
       </section>
     </div>
   );

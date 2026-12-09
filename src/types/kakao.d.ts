@@ -57,6 +57,24 @@ declare namespace kakao.maps {
     setPosition(latlng: LatLng): void;
   }
 
+  interface CircleOptions {
+    center: LatLng;
+    radius: number;
+    map?: Map;
+    strokeWeight?: number;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeStyle?: string;
+    fillColor?: string;
+    fillOpacity?: number;
+  }
+
+  class Circle {
+    constructor(options: CircleOptions);
+    setMap(map: Map | null): void;
+    getBounds(): LatLngBounds;
+  }
+
   namespace event {
     function addListener(target: object, type: string, handler: () => void): void;
     function removeListener(target: object, type: string, handler: () => void): void;
