@@ -6,6 +6,7 @@ import PlaceThumb from "@/components/PlaceThumb";
 import SaveButton from "@/components/SaveButton";
 import { useInView } from "@/hooks/useInView";
 import { useParkingStatus } from "@/hooks/useParkingStatus";
+import { useReviewCounts } from "@/hooks/useReviewCounts";
 import { useVisits } from "@/hooks/useVisits";
 import { formatDistance } from "@/lib/format";
 import type { Place } from "@/lib/types";
@@ -73,6 +74,7 @@ export default function PlaceList({
 }: Props) {
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
   const { stats } = useVisits();
+  const { countOf } = useReviewCounts(places);
 
   // 상세를 접고, 그 가게가 목록에서 보이는 위치로
   const goBack = (id: string) => {
@@ -114,6 +116,7 @@ export default function PlaceList({
         {places.map((place) => {
           const selected = place.id === selectedId;
           const visits = stats.placeCount.get(place.id) ?? 0;
+          const reviews = countOf(place.id);
           return (
             <li
               key={place.id}
@@ -153,10 +156,22 @@ export default function PlaceList({
                       <span className="shrink-0 text-xs text-neutral-500">{place.category}</span>
                     </div>
                     <p className="mt-0.5 truncate text-sm text-neutral-500">{place.address}</p>
-                    {visits > 0 && (
-                      <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                        방문 {visits}회
-                      </span>
+                    {(visits > 0 || !!reviews) && (
+                      <div className="mt-1 flex items-center gap-2 text-xs">
+                        {visits > 0 && (
+                          <span className="rounded bg-amber-100 px-1.5 font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                            방문 {visits}회
+                          </span>
+                        )}
+                        {!!reviews && (
+                          <span
+                            className="text-neutral-500"
+                            title="다음 블로그 검색 결과 수 (추정)"
+                          >
+                            블로그 리뷰 {reviews.toLocaleString("ko-KR")}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                   {place.distance !== undefined && (

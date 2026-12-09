@@ -19,7 +19,7 @@ type Props = {
 export type TasteMode = "off" | "weighted" | "focus";
 
 const TASTE_MODES: { value: TasteMode; label: string; title: string }[] = [
-  { value: "off", label: "기본", title: "목록에서 모두 같은 확률로 뽑아요" },
+  { value: "off", label: "기본", title: "목록에서 뽑되, 블로그 리뷰가 많은 곳이 조금 더 잘 나와요" },
   {
     value: "weighted",
     label: "❤️ 취향 반영",

@@ -9,10 +9,11 @@ import RandomPicker from "@/components/RandomPicker";
 import { useCurrentLocation, type LocationStatus } from "@/hooks/useCurrentLocation";
 import { useParkingFocus } from "@/hooks/useNearbyParking";
 import { usePlaces } from "@/hooks/usePlaces";
+import { useReviewCounts } from "@/hooks/useReviewCounts";
 import { useTaste } from "@/hooks/useTaste";
 import { DEFAULT_LOCATION } from "@/lib/constants";
 import { DEFAULT_RADIUS, type Category } from "@/lib/filters";
-import { matchesTaste, tasteReason, tasteWeight } from "@/lib/recommend";
+import { joinReasons, matchesTaste, tasteReason, tasteWeight } from "@/lib/recommend";
 import type { LatLng, Place } from "@/lib/types";
 
 const STATUS_TEXT: Record<LocationStatus, string | null> = {
@@ -47,6 +48,8 @@ export default function HomeView() {
   const focusFallback =
     mode === "focus" && !loading && places.length > 0 && tasteMatched.length === 0;
   const pickPool = focusFallback ? places : tasteMatched;
+  // 블로그 리뷰 수 백분위 점수 (목록 전체 기준)
+  const { ranks: reviewRanks } = useReviewCounts(places);
 
   // 필터를 바꾸면 이전 선택은 해제하고 목록을 맨 위로
   const resetSelection = () => {
@@ -116,8 +119,12 @@ export default function HomeView() {
           places={pickPool}
           disabled={loading}
           onPick={setSelectedId}
-          weightOf={mode !== "off" ? (p) => tasteWeight(p, taste) : undefined}
-          reasonOf={mode !== "off" ? (p) => tasteReason(p, taste) : undefined}
+          weightOf={(p) =>
+            (mode !== "off" ? tasteWeight(p, taste) : 1) + (reviewRanks.get(p.id)?.score ?? 0)
+          }
+          reasonOf={(p) =>
+            joinReasons(mode !== "off" ? tasteReason(p, taste) : null, reviewRanks.get(p.id)?.label)
+          }
         />
 
         <button

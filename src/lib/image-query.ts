@@ -21,3 +21,8 @@ export function placeImageQuery(p: P) {
 export function menuImageQuery(p: P) {
   return [p.name, areaOf(p.address), "메뉴판"].filter(Boolean).join(" ");
 }
+
+/** 블로그 리뷰 수 검색어: 이름 + 동네 (예: "돈구장 구로") */
+export function reviewQuery(p: Pick<P, "name" | "address">) {
+  return [p.name, areaOf(p.address)].filter(Boolean).join(" ");
+}

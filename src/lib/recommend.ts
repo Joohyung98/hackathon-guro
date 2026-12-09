@@ -81,6 +81,12 @@ export function tasteReason(place: AnyPlace, t: Taste) {
   return parts.length ? parts.join(" · ") : null;
 }
 
+/** 추천 이유 여러 개를 " · "로 (모두 없으면 null) */
+export function joinReasons(...reasons: (string | null | undefined)[]) {
+  const parts = reasons.filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 export type HistoryCandidate = {
   id: string;
   place: VisitPlace;

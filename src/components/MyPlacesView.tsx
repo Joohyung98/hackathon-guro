@@ -7,6 +7,7 @@ import PlaceList from "@/components/PlaceList";
 import RandomPicker from "@/components/RandomPicker";
 import { useFavorites } from "@/hooks/useFavorites";
 import { useParkingFocus } from "@/hooks/useNearbyParking";
+import { useReviewCounts } from "@/hooks/useReviewCounts";
 import { DEFAULT_LOCATION } from "@/lib/constants";
 
 export default function MyPlacesView() {
@@ -17,6 +18,8 @@ export default function MyPlacesView() {
   const [center] = useState(DEFAULT_LOCATION);
 
   // 주차 불가·모름 가게를 고르면 지도에 그 가게 + 근처 주차장만
+  // 블로그 리뷰 수 백분위 점수 (저장 목록 기준)
+  const { ranks: reviewRanks } = useReviewCounts(saved);
   const parkingSpots = useParkingFocus(saved, selectedId);
 
   return (
@@ -31,7 +34,13 @@ export default function MyPlacesView() {
           className="h-full"
         />
         {saved.length > 0 && (
-          <RandomPicker places={saved} onPick={setSelectedId} label="🎲 내 맛집에서 뽑기" />
+          <RandomPicker
+            places={saved}
+            onPick={setSelectedId}
+            label="🎲 내 맛집에서 뽑기"
+            weightOf={(p) => 1 + (reviewRanks.get(p.id)?.score ?? 0)}
+            reasonOf={(p) => reviewRanks.get(p.id)?.label ?? null}
+          />
         )}
       </div>
 
