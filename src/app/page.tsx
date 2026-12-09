@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { revalidatePath } from "next/cache";
+import { io, revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 
 async function addPost(formData: FormData) {
@@ -11,6 +11,8 @@ async function addPost(formData: FormData) {
 }
 
 async function PostList() {
+  // DB 조회는 빌드(프리렌더) 시점이 아니라 요청 시점에 실행
+  await io();
   const posts = await prisma.post.findMany({ orderBy: { createdAt: "desc" } });
 
   return (
