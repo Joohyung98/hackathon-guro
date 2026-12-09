@@ -10,6 +10,8 @@ declare namespace kakao.maps {
     constructor();
     extend(latlng: LatLng): void;
     isEmpty(): boolean;
+    getSouthWest(): LatLng;
+    getNorthEast(): LatLng;
   }
 
   interface MapOptions {
@@ -33,6 +35,7 @@ declare namespace kakao.maps {
     ): void;
     relayout(): void;
     getProjection(): MapProjection;
+    getBounds(): LatLngBounds;
   }
 
   class Point {
@@ -75,6 +78,25 @@ declare namespace kakao.maps {
     setPosition(latlng: LatLng): void;
   }
 
+  /** libraries=clusterer */
+  interface MarkerClustererOptions {
+    map: Map;
+    averageCenter?: boolean;
+    /** 이 레벨 이상(멀리)일 때만 묶음 */
+    minLevel?: number;
+    gridSize?: number;
+    disableClickZoom?: boolean;
+  }
+
+  class MarkerClusterer {
+    constructor(options: MarkerClustererOptions);
+    addMarker(marker: Marker, nodraw?: boolean): void;
+    addMarkers(markers: Marker[], nodraw?: boolean): void;
+    removeMarker(marker: Marker, nodraw?: boolean): void;
+    removeMarkers(markers: Marker[], nodraw?: boolean): void;
+    clear(): void;
+  }
+
   interface CircleOptions {
     center: LatLng;
     radius: number;
@@ -99,7 +121,9 @@ declare namespace kakao.maps {
       latLng: LatLng;
     }
     function addListener(target: object, type: string, handler: (e: MouseEvent) => void): void;
+    function addListener(target: object, type: string, handler: () => void): void;
     function removeListener(target: object, type: string, handler: (e: MouseEvent) => void): void;
+    function removeListener(target: object, type: string, handler: () => void): void;
   }
 
   function load(callback: () => void): void;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import PlaceDetail from "@/components/PlaceDetail";
 import PlaceThumb from "@/components/PlaceThumb";
 import SaveButton from "@/components/SaveButton";
@@ -23,6 +23,43 @@ type Props = {
   /** 결과가 없을 때 보여줄 내용 */
   empty?: React.ReactNode;
 };
+
+const PAGE = 50;
+
+/** 목록 맨 아래: 화면에 들어오면 다음 묶음을 불러온다 */
+function LoadMore({ onVisible, rest }: { onVisible: () => void; rest: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onVisibleRef = useRef(onVisible);
+  useEffect(() => {
+    onVisibleRef.current = onVisible;
+  });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          observer.disconnect();
+          onVisibleRef.current();
+        }
+      },
+      { rootMargin: "400px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className="p-4 text-center">
+      <button
+        type="button"
+        onClick={() => onVisibleRef.current()}
+        className="text-sm text-neutral-500 underline underline-offset-2"
+      >
+        {rest}곳 더 보기
+      </button>
+    </div>
+  );
+}
 
 /**
  * 이름 옆 P 아이콘. 화면에 보일 때 자동 확인을 요청한다.
@@ -74,7 +111,17 @@ export default function PlaceList({
 }: Props) {
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
   const { stats } = useVisits();
-  const { countOf } = useReviewCounts(places);
+  // 처음 PAGE곳, 맨 아래에 닿으면 PAGE곳씩 더 (목록이 바뀌면 처음부터)
+  const [limit, setLimit] = useState({ for: places, n: PAGE });
+  const baseLimit = limit.for === places ? limit.n : PAGE;
+  // 지도·랜덤으로 아래쪽 가게를 고르면 그 가게까지 보이게
+  const selectedIndex = selectedId ? places.findIndex((p) => p.id === selectedId) : -1;
+  const shownCount = Math.max(baseLimit, selectedIndex + 1);
+  const shown = useMemo(() => places.slice(0, shownCount), [places, shownCount]);
+  const hasMore = shownCount < places.length;
+  const loadMore = () => setLimit({ for: places, n: shownCount + PAGE });
+  // 리뷰 수는 목록에 나온 가게만 조회
+  const { countOf } = useReviewCounts(shown);
 
   // 상세를 접고, 그 가게가 목록에서 보이는 위치로
   const goBack = (id: string) => {
@@ -113,7 +160,7 @@ export default function PlaceList({
     <>
       {summary && <p className="px-4 pt-3 pb-1 text-xs text-neutral-500">{summary}</p>}
       <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
-        {places.map((place) => {
+        {shown.map((place) => {
           const selected = place.id === selectedId;
           const visits = stats.placeCount.get(place.id) ?? 0;
           const reviews = countOf(place.id);
@@ -187,6 +234,10 @@ export default function PlaceList({
           );
         })}
       </ul>
+      {hasMore && (
+        // key: 더 불러올 때마다 새로 관찰 (계속 보이면 이어서 불러옴)
+        <LoadMore key={shownCount} onVisible={loadMore} rest={places.length - shownCount} />
+      )}
     </>
   );
 }

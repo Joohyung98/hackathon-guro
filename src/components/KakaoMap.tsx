@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { kakaoRouteUrl } from "@/components/NearbyParking";
 import { formatDistance } from "@/lib/format";
 import { loadKakaoMaps } from "@/lib/kakao-loader";
-import type { LatLng, Place } from "@/lib/types";
+import type { LatLng, Place, Rect } from "@/lib/types";
 
 type Props = {
   /** 지도 중심. 새 객체가 들어오면 그 위치로 부드럽게 이동한다. */
@@ -30,10 +30,16 @@ type Props = {
   pickedPoint?: LatLng | null;
   /** 도착지 (🏁로 표시) */
   destination?: LatLng | null;
-  /** 검색 반경을 원으로 표시 (기준 위치 + 반경 m) */
-  searchArea?: { center: LatLng; radius: number } | null;
+  /** true면 가게 마커가 모두 보이게 범위를 맞춘다 (내 맛집). 메인은 지도 화면이 검색 범위라 맞추지 않음 */
+  fitToPlaces?: boolean;
+  /**
+   * 지도가 멈출 때마다 지금 화면 범위.
+   * reason: center(center prop으로 이동·처음), user(손으로 끌기·확대), app(가게 선택 등 앱이 움직임)
+   */
+  onViewChange?: (view: { rect: Rect; reason: "center" | "user" | "app" }) => void;
   /** 1(가까이) ~ 14(멀리) */
-  level?: number;
+  /** "auto": 좁은 화면(휴대폰)은 한 단계 넓게(5), 그 외 4 */
+  level?: number | "auto";
   className?: string;
 };
 
@@ -128,7 +134,8 @@ export default function KakaoMap({
   places = [],
   selectedId,
   onSelect,
-  searchArea,
+  fitToPlaces = false,
+  onViewChange,
   destination,
   parkingSpots = null,
   onMapClick,
@@ -143,14 +150,32 @@ export default function KakaoMap({
   const [map, setMap] = useState<kakao.maps.Map | null>(null);
   const [error, setError] = useState<string | null>(null);
   const markersRef = useRef(new Map<string, kakao.maps.Marker>());
-  /** 전체 가게가 보이는 범위 (선택 해제 시 복귀용) */
-  const allBoundsRef = useRef<kakao.maps.LatLngBounds | null>(null);
+  const clustererRef = useRef<kakao.maps.MarkerClusterer | null>(null);
   const onSelectRef = useRef(onSelect);
-  const callbacksRef = useRef({ onMapClick, onConfirmPoint, onCancelPoint });
+  const callbacksRef = useRef({ onMapClick, onConfirmPoint, onCancelPoint, onViewChange });
   useEffect(() => {
     onSelectRef.current = onSelect;
-    callbacksRef.current = { onMapClick, onConfirmPoint, onCancelPoint };
+    callbacksRef.current = { onMapClick, onConfirmPoint, onCancelPoint, onViewChange };
   });
+
+  // 지도가 왜 움직였는지 기억했다가 멈출 때(idle) 알린다. center 이동이 가장 우선
+  const moveRef = useRef<"center" | "app" | null>("center"); // 처음 그려질 때 = center
+  const userMovedRef = useRef(false);
+  const markMove = (kind: "center" | "app") => {
+    if (moveRef.current !== "center") moveRef.current = kind;
+  };
+  const emitView = (m: kakao.maps.Map) => {
+    const b = m.getBounds();
+    const sw = b.getSouthWest();
+    const ne = b.getNorthEast();
+    const reason = moveRef.current ?? (userMovedRef.current ? "user" : "app");
+    moveRef.current = null;
+    userMovedRef.current = false;
+    callbacksRef.current.onViewChange?.({
+      rect: { west: sw.getLng(), south: sw.getLat(), east: ne.getLng(), north: ne.getLat() },
+      reason,
+    });
+  };
 
   // 지도 생성 (최초 1회)
   useEffect(() => {
@@ -162,7 +187,7 @@ export default function KakaoMap({
         setMap(
           new maps.Map(containerRef.current, {
             center: new maps.LatLng(center.lat, center.lng),
-            level,
+            level: level === "auto" ? (containerRef.current.clientWidth < 600 ? 5 : 4) : level,
           }),
         );
       })
@@ -182,10 +207,107 @@ export default function KakaoMap({
     return () => observer.disconnect();
   }, [map]);
 
-  // center가 바뀌면 지도 이동
+  // 손으로 끌기·두 손가락 확대·휠 확대를 직접 감지 (카카오 이벤트를 놓쳐도 "다시 검색" 버튼이 뜨도록)
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const downs = new Map<number, { x: number; y: number }>();
+    const onDown = (e: PointerEvent) => {
+      downs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (downs.size > 1) userMovedRef.current = true; // 두 손가락
+    };
+    const onMove = (e: PointerEvent) => {
+      const d = downs.get(e.pointerId);
+      if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) userMovedRef.current = true;
+    };
+    const onEnd = (e: PointerEvent) => downs.delete(e.pointerId);
+    const onWheel = () => (userMovedRef.current = true);
+    el.addEventListener("pointerdown", onDown, true);
+    el.addEventListener("pointermove", onMove, true);
+    el.addEventListener("pointerup", onEnd, true);
+    el.addEventListener("pointercancel", onEnd, true);
+    el.addEventListener("wheel", onWheel, { capture: true, passive: true });
+    return () => {
+      el.removeEventListener("pointerdown", onDown, true);
+      el.removeEventListener("pointermove", onMove, true);
+      el.removeEventListener("pointerup", onEnd, true);
+      el.removeEventListener("pointercancel", onEnd, true);
+      el.removeEventListener("wheel", onWheel, true);
+    };
+  }, []);
+
+  // 지도 멈춤(idle) 알림: 손으로 끌거나 확대·축소했는지 구분
   useEffect(() => {
     if (!map) return;
-    map.panTo(new kakao.maps.LatLng(center.lat, center.lng));
+    const onDrag = () => (userMovedRef.current = true);
+    const onZoom = () => {
+      if (!moveRef.current) userMovedRef.current = true;
+    };
+    const onIdle = () => emitView(map);
+    kakao.maps.event.addListener(map, "dragstart", onDrag);
+    kakao.maps.event.addListener(map, "zoom_changed", onZoom);
+    kakao.maps.event.addListener(map, "idle", onIdle);
+    return () => {
+      kakao.maps.event.removeListener(map, "dragstart", onDrag);
+      kakao.maps.event.removeListener(map, "zoom_changed", onZoom);
+      kakao.maps.event.removeListener(map, "idle", onIdle);
+    };
+    // emitView는 ref만 쓴다
+  }, [map]);
+
+  // 마커 묶음 (가까운 마커를 숫자 원으로, 확대하면 풀림)
+  useEffect(() => {
+    if (!map) return;
+    const clusterer = new kakao.maps.MarkerClusterer({
+      map,
+      averageCenter: true,
+      minLevel: 3,
+      gridSize: 50,
+    });
+    clustererRef.current = clusterer;
+    return () => {
+      clusterer.clear();
+      clustererRef.current = null;
+    };
+  }, [map]);
+
+  // 선택을 해제하면(뒤로 가기·다시 누름) 선택 전 화면으로 복귀
+  // (center 이동보다 먼저 선언: 같은 순간 위치를 바꾸면 center 이동이 이긴다)
+  const prevSelectedRef = useRef(selectedId);
+  const viewBeforeSelectRef = useRef<{ center: kakao.maps.LatLng; level: number } | null>(null);
+  useEffect(() => {
+    const prev = prevSelectedRef.current;
+    prevSelectedRef.current = selectedId;
+    if (!map) return;
+    if (!prev && selectedId) {
+      viewBeforeSelectRef.current = { center: map.getCenter(), level: map.getLevel() };
+    } else if (prev && !selectedId && viewBeforeSelectRef.current) {
+      const view = viewBeforeSelectRef.current;
+      viewBeforeSelectRef.current = null;
+      markMove("app");
+      map.setLevel(view.level);
+      map.setCenter(view.center);
+    }
+  }, [map, selectedId]);
+
+  // center가 바뀌면 지도 이동 (이미 그 자리면 바로 화면 범위를 알림)
+  useEffect(() => {
+    if (!map) return;
+    const target = new kakao.maps.LatLng(center.lat, center.lng);
+    const now = map.getCenter();
+    moveRef.current = "center";
+    // 거의 같은 자리(약 1m 이내)면 지도가 멈춤(idle)을 알리지 않으므로 바로 알림
+    if (Math.abs(now.getLat() - center.lat) < 1e-5 && Math.abs(now.getLng() - center.lng) < 1e-5) {
+      map.setCenter(target);
+      emitView(map);
+      return;
+    }
+    map.panTo(target);
+    // 혹시 idle이 오지 않으면 잠시 뒤 직접 알림
+    const timer = setTimeout(() => {
+      if (moveRef.current === "center") emitView(map);
+    }, 1500);
+    return () => clearTimeout(timer);
   }, [map, center]);
 
   // 내 위치 표시
@@ -267,7 +389,10 @@ export default function KakaoMap({
     if (el) {
       const { x, y } = map.getProjection().containerPointFromCoords(position);
       const edge = 110;
-      if (x < edge || x > el.clientWidth - edge || y < 140) map.panTo(position);
+      if (x < edge || x > el.clientWidth - edge || y < 140) {
+        markMove("app");
+        map.panTo(position);
+      }
     }
     const overlay = new kakao.maps.CustomOverlay({
       position,
@@ -311,61 +436,41 @@ export default function KakaoMap({
     return () => overlay.setMap(null);
   }, [map, destination]);
 
-  // 검색 반경 원
-  const areaLat = searchArea?.center.lat;
-  const areaLng = searchArea?.center.lng;
-  const areaRadius = searchArea?.radius;
+  // 음식점 마커 (묶음에 넣어 표시). 내 맛집은 전체가 보이게 범위 맞춤
   useEffect(() => {
-    if (!map || areaLat === undefined || areaLng === undefined || !areaRadius) return;
-    const circle = new kakao.maps.Circle({
-      center: new kakao.maps.LatLng(areaLat, areaLng),
-      radius: areaRadius,
-      map,
-      strokeWeight: 2,
-      strokeColor: "#f59e0b",
-      strokeOpacity: 0.8,
-      strokeStyle: "dash",
-      fillColor: "#f59e0b",
-      fillOpacity: 0.06,
-    });
-    return () => circle.setMap(null);
-  }, [map, areaLat, areaLng, areaRadius]);
-
-  // 음식점 마커 표시 + 전체가 보이도록 지도 범위 맞춤
-  useEffect(() => {
-    if (!map) return;
+    const clusterer = clustererRef.current;
+    if (!map || !clusterer) return;
     const markers = markersRef.current;
-    const bounds = new kakao.maps.LatLngBounds();
-    // 검색 기준점(내 위치 또는 도착지)도 함께 보이게. 도착지 검색 중에는 내 위치를 넣지 않는다
-    const anchor = searchArea?.center ?? myLocation;
-    if (anchor) bounds.extend(new kakao.maps.LatLng(anchor.lat, anchor.lng));
-
+    const list: kakao.maps.Marker[] = [];
     for (const place of places) {
-      const position = new kakao.maps.LatLng(place.lat, place.lng);
-      const marker = new kakao.maps.Marker({ position, map, title: place.name });
+      const marker = new kakao.maps.Marker({
+        position: new kakao.maps.LatLng(place.lat, place.lng),
+        title: place.name,
+      });
       kakao.maps.event.addListener(marker, "click", () => onSelectRef.current?.(place.id));
       markers.set(place.id, marker);
-      bounds.extend(position);
+      list.push(marker);
     }
-    allBoundsRef.current = places.length > 0 ? bounds : null;
-    if (places.length > 0) map.setBounds(bounds, 40, 40, 40, 40);
+    clusterer.addMarkers(list);
+    // 새 검색 결과가 오면 이전 선택 화면으로 돌아가지 않는다
+    viewBeforeSelectRef.current = null;
+
+    if (fitToPlaces && places.length > 0) {
+      const bounds = new kakao.maps.LatLngBounds();
+      if (myLocation) bounds.extend(new kakao.maps.LatLng(myLocation.lat, myLocation.lng));
+      places.forEach((p) => bounds.extend(new kakao.maps.LatLng(p.lat, p.lng)));
+      markMove("app");
+      map.setBounds(bounds, 40, 40, 40, 40);
+    }
 
     return () => {
-      markers.forEach((m) => m.setMap(null));
+      clusterer.removeMarkers(list);
+      list.forEach((m) => m.setMap(null));
       markers.clear();
     };
-    // 위치가 바뀔 때마다 범위를 다시 맞추지 않도록 places만 본다 (기준점이 바뀌면 places도 새로 온다)
+    // 위치가 바뀔 때마다 범위를 다시 맞추지 않도록 places만 본다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, places]);
-
-  // 선택을 해제하면(뒤로 가기·다시 누름) 전체 가게가 보이는 범위로 복귀
-  const prevSelectedRef = useRef(selectedId);
-  useEffect(() => {
-    const prev = prevSelectedRef.current;
-    prevSelectedRef.current = selectedId;
-    if (!map || !prev || selectedId || !allBoundsRef.current) return;
-    map.setBounds(allBoundsRef.current, 40, 40, 40, 40);
-  }, [map, selectedId]);
 
   const selectedPlace = selectedId ? places.find((p) => p.id === selectedId) : undefined;
   const parkingMode = !!selectedPlace && parkingSpots !== null;
@@ -373,12 +478,15 @@ export default function KakaoMap({
   // 주차 모드: 선택한 가게 외 마커 숨김 (해제되면 다시 표시)
   // 마커 효과보다 뒤에 선언해야 마커를 새로 만든 뒤 숨긴다
   useEffect(() => {
-    if (!map || !parkingMode || !selectedId) return;
+    const clusterer = clustererRef.current;
+    if (!map || !clusterer || !parkingMode || !selectedId) return;
     const markers = markersRef.current;
-    markers.forEach((m, id) => id !== selectedId && m.setMap(null));
+    const others = [...markers].filter(([id]) => id !== selectedId).map(([, m]) => m);
+    clusterer.removeMarkers(others);
     return () => {
-      // 정리 시점의 마커만 다시 붙인다 (places가 바뀌어 지워진 마커는 이미 비어 있음)
-      markers.forEach((m) => m.setMap(map));
+      // 정리 시점에 남아 있는 마커만 다시 넣는다 (places가 바뀌어 지워진 마커는 이미 비어 있음)
+      const remaining = [...markers].filter(([id]) => id !== selectedId).map(([, m]) => m);
+      clusterer.addMarkers(remaining);
     };
   }, [map, places, parkingMode, selectedId]);
 
@@ -387,6 +495,7 @@ export default function KakaoMap({
     if (!map || !parkingMode || !selectedPlace || !parkingSpots) return;
     const position = new kakao.maps.LatLng(selectedPlace.lat, selectedPlace.lng);
     if (parkingSpots.length === 0) {
+      markMove("app");
       map.panTo(position);
       return;
     }
@@ -406,6 +515,7 @@ export default function KakaoMap({
       });
     });
     // 위: 검색창·가게 이름 말풍선, 오른쪽: 🅿️ 라벨이 오른쪽으로 뻗음, 아래: 추천 버튼
+    markMove("app");
     map.setBounds(bounds, 110, 130, 100, 30);
     return () => overlays.forEach((o) => o.setMap(null));
   }, [map, parkingMode, selectedPlace, parkingSpots]);
@@ -418,9 +528,19 @@ export default function KakaoMap({
 
     const position = new kakao.maps.LatLng(place.lat, place.lng);
     // 주차 모드에서는 범위 맞춤이 대신 이동한다
-    if (!parkingMode) map.panTo(position);
-    const marker = markersRef.current.get(selectedId);
-    marker?.setZIndex(100);
+    if (!parkingMode) {
+      markMove("app");
+      map.panTo(position);
+    }
+    // 선택한 마커는 묶음에서 빼서 항상 보이게
+    const markers = markersRef.current;
+    const marker = markers.get(selectedId);
+    const clusterer = clustererRef.current;
+    if (marker) {
+      clusterer?.removeMarker(marker);
+      marker.setMap(map);
+      marker.setZIndex(100);
+    }
     const label = new kakao.maps.CustomOverlay({
       position,
       content: createLabel(place.name),
@@ -431,7 +551,11 @@ export default function KakaoMap({
 
     return () => {
       label.setMap(null);
-      marker?.setZIndex(0);
+      if (marker && markers.get(selectedId) === marker) {
+        marker.setZIndex(0);
+        marker.setMap(null);
+        clusterer?.addMarker(marker);
+      }
     };
   }, [map, places, selectedId, parkingMode]);
 

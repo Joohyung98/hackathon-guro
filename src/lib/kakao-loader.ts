@@ -18,7 +18,7 @@ export function loadKakaoMaps(): Promise<typeof kakao.maps> {
   loading = new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.id = SDK_ID;
-    script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${appKey}&autoload=false`;
+    script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${appKey}&libraries=clusterer&autoload=false`;
     script.async = true;
     script.onload = () => {
       if (!window.kakao?.maps) {

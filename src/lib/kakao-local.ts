@@ -1,6 +1,6 @@
 // 서버 전용: KAKAO_REST_API_KEY는 NEXT_PUBLIC_ 접두사가 없어 브라우저로 노출되지 않는다.
 import type { Category } from "./filters";
-import type { Place } from "./types";
+import type { LatLng, Place, Rect } from "./types";
 
 const CATEGORY_ENDPOINT = "https://dapi.kakao.com/v2/local/search/category.json";
 const KEYWORD_ENDPOINT = "https://dapi.kakao.com/v2/local/search/keyword.json";
@@ -59,6 +59,8 @@ type KakaoRequest = {
   origin?: { lat: number; lng: number };
   /** 미터, 최대 20000. origin이 있을 때만 의미가 있다 */
   radius?: number;
+  /** 사각형 범위 "서,남,동,북" (경도,위도,경도,위도) */
+  rect?: string;
   sort?: "distance" | "accuracy";
   /** 가져올 페이지 수 (1~3) */
   pages?: number;
@@ -75,6 +77,7 @@ async function fetchPage(req: KakaoRequest, page: number): Promise<KakaoResponse
     url.searchParams.set("y", String(req.origin.lat));
   }
   if (req.radius) url.searchParams.set("radius", String(req.radius));
+  if (req.rect) url.searchParams.set("rect", req.rect);
   url.searchParams.set("sort", req.sort ?? "accuracy");
   url.searchParams.set("size", String(PAGE_SIZE));
   url.searchParams.set("page", String(page));
@@ -106,46 +109,108 @@ async function kakaoSearch(req: KakaoRequest) {
   return { places, total: first.meta.total_count };
 }
 
-export type NearbyParams = {
-  lat: number;
-  lng: number;
-  radius: number;
-  /** 없으면 전체 음식점 */
-  category?: Category | null;
-};
-
-/**
- * 기준 위치 반경 안의 음식점을 거리순으로 최대 45개 가져온다.
- * - 전체: 음식점(FD6) 카테고리 검색
- * - 카페: 카페(CE7) 카테고리 검색
- * - 그 외: "한식" 같은 키워드 검색 (음식점 한정). 카테고리 검색은 거리순 45개만 주기 때문에
- *   전체 결과에서 거르면 몇 개 안 남는다. 키워드 검색은 해당 분류만 45개를 받을 수 있다.
- */
-export async function searchNearbyPlaces({ lat, lng, radius, category }: NearbyParams) {
-  const base = { origin: { lat, lng }, radius, sort: "distance" as const };
-
+/** 카테고리별 검색 방법 (전체·카페는 카테고리 검색, 그 외는 키워드 검색 후 대분류로 거름) */
+function categoryRequest(category: Category | null): {
+  endpoint: string;
+  query: Record<string, string>;
+  keep: (p: Place) => boolean;
+} {
   if (!category) {
-    return kakaoSearch({
-      ...base,
-      endpoint: CATEGORY_ENDPOINT,
-      query: { category_group_code: "FD6" },
-    });
+    return { endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "FD6" }, keep: () => true };
   }
   if (category === "카페") {
-    return kakaoSearch({
-      ...base,
-      endpoint: CATEGORY_ENDPOINT,
-      query: { category_group_code: "CE7" },
-    });
+    return { endpoint: CATEGORY_ENDPOINT, query: { category_group_code: "CE7" }, keep: () => true };
   }
-
-  const result = await kakaoSearch({
-    ...base,
+  // 카테고리 검색은 분류 구분 없이 45개만 주므로 "한식" 같은 키워드 검색 (음식점 한정).
+  // 이름에만 걸린 가게도 섞여 오므로(예: "일식" → 이자카야) 대분류가 맞는 것만 남김
+  return {
     endpoint: KEYWORD_ENDPOINT,
     query: { category_group_code: "FD6", query: category },
+    keep: (p: Place) => p.mainCategory === category,
+  };
+}
+
+const rectParam = (r: Rect) => `${r.west},${r.south},${r.east},${r.north}`;
+
+/** 범위를 4등분 */
+function quarter(r: Rect): Rect[] {
+  const midLng = (r.west + r.east) / 2;
+  const midLat = (r.south + r.north) / 2;
+  return [
+    { west: r.west, south: r.south, east: midLng, north: midLat },
+    { west: midLng, south: r.south, east: r.east, north: midLat },
+    { west: r.west, south: midLat, east: midLng, north: r.north },
+    { west: midLng, south: midLat, east: r.east, north: r.north },
+  ];
+}
+
+/** 동시에 보내는 카카오 요청 수 제한 */
+function limiter(max: number) {
+  let running = 0;
+  const queue: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (running >= max) await new Promise<void>((resolve) => queue.push(resolve));
+    running++;
+    try {
+      return await task();
+    } finally {
+      running--;
+      queue.shift()?.();
+    }
+  };
+}
+
+/** 범위 안이 이보다 많으면 전부 받지 않고 가까운 45곳만 */
+export const MAX_AREA_TOTAL = 400;
+const MAX_DEPTH = 4;
+
+/**
+ * 사각형 범위 안의 음식점을 모두 가져온다 (spec 10-11).
+ * 카카오는 한 번에 45개까지만 주므로, 45개를 넘는 칸은 4등분해 다시 검색한다.
+ * 범위 안이 MAX_AREA_TOTAL을 넘으면 places 없이 total만 돌려준다.
+ */
+export async function scanArea(rect: Rect, category: Category | null) {
+  const { endpoint, query, keep } = categoryRequest(category);
+  const run = limiter(8);
+  const page = (r: Rect, n: number) =>
+    run(() => fetchPage({ endpoint, query, rect: rectParam(r), sort: "accuracy" }, n));
+
+  const first = await page(rect, 1);
+  const total = first.meta.total_count;
+  if (total > MAX_AREA_TOTAL) return { total, places: null };
+
+  async function scan(r: Rect, depth: number, firstPage?: KakaoResponse): Promise<KakaoDocument[]> {
+    const head = firstPage ?? (await page(r, 1));
+    if (head.meta.total_count > MAX_PAGES * PAGE_SIZE && depth < MAX_DEPTH) {
+      const parts = await Promise.all(quarter(r).map((q) => scan(q, depth + 1)));
+      return parts.flat();
+    }
+    const pages = Math.min(MAX_PAGES, Math.ceil(head.meta.pageable_count / PAGE_SIZE));
+    const rest = await Promise.all(
+      Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page(r, i + 2)),
+    );
+    return [head, ...rest].flatMap((res) => res.documents);
+  }
+
+  const seen = new Set<string>();
+  const places = (await scan(rect, 0, first))
+    .filter((d) => !seen.has(d.id) && seen.add(d.id))
+    .map(toPlace)
+    .filter(keep);
+  return { total: places.length, places };
+}
+
+/** 범위 안 가게가 너무 많을 때: 기준 위치에서 가까운 45곳 */
+export async function nearestInArea(rect: Rect, origin: LatLng, category: Category | null) {
+  const { endpoint, query, keep } = categoryRequest(category);
+  const result = await kakaoSearch({
+    endpoint,
+    query,
+    rect: rectParam(rect),
+    origin,
+    sort: "distance",
   });
-  // 키워드 검색은 이름에만 걸린 가게도 섞여 오므로(예: "일식" → 이자카야) 대분류가 맞는 것만 남김
-  return { ...result, places: result.places.filter((p) => p.mainCategory === category) };
+  return result.places.filter(keep);
 }
 
 export type KeywordParams = {

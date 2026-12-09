@@ -20,9 +20,14 @@ export type Place = {
 
 export type PlacesResponse = {
   places: Place[];
-  /** 반경 안 전체 음식점 수 (카카오는 최대 45개까지만 내려줌) */
+  /** 검색 범위 안 전체 음식점 수 */
   total: number;
+  /** 범위 안 가게가 너무 많아 가까운 일부만 담음 (지도 화면 검색) */
+  truncated?: boolean;
 };
+
+/** 지도 화면 범위 (서·남·동·북 경계) */
+export type Rect = { west: number; south: number; east: number; north: number };
 
 /** 즐겨찾기한 음식점 (localStorage "my-places") */
 export type SavedPlace = Place & {

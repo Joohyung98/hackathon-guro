@@ -1,11 +1,8 @@
 "use client";
 
-import { CATEGORIES, RADIUS_OPTIONS, type Category } from "@/lib/filters";
-import { formatDistance } from "@/lib/format";
+import { CATEGORIES, type Category } from "@/lib/filters";
 
 type Props = {
-  radius: number;
-  onRadiusChange: (radius: number) => void;
   category: Category | null;
   onCategoryChange: (category: Category | null) => void;
   /** 취향 데이터(방문·★)가 있을 때만 넘긴다 */
@@ -19,7 +16,11 @@ type Props = {
 export type TasteMode = "off" | "weighted" | "focus";
 
 const TASTE_MODES: { value: TasteMode; label: string; title: string }[] = [
-  { value: "off", label: "기본", title: "목록에서 뽑되, 블로그 리뷰가 많은 곳이 조금 더 잘 나와요" },
+  {
+    value: "off",
+    label: "기본",
+    title: "목록에서 뽑되, 블로그 리뷰가 많은 곳이 조금 더 잘 나와요",
+  },
   {
     value: "weighted",
     label: "❤️ 취향 반영",
@@ -39,13 +40,7 @@ const chip = (active: boolean) =>
       : "border-neutral-300 text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
   }`;
 
-export default function FilterBar({
-  radius,
-  onRadiusChange,
-  category,
-  onCategoryChange,
-  taste,
-}: Props) {
+export default function FilterBar({ category, onCategoryChange, taste }: Props) {
   return (
     <div className="space-y-2 border-b border-neutral-200 py-3 dark:border-neutral-800">
       {/* 카테고리: 가로 스크롤 */}
@@ -64,23 +59,6 @@ export default function FilterBar({
             className={chip(category === c)}
           >
             {c ?? "전체"}
-          </button>
-        ))}
-      </div>
-
-      {/* 반경 */}
-      <div role="radiogroup" aria-label="검색 반경" className="flex items-center gap-2 px-4">
-        <span className="text-xs text-neutral-500">반경</span>
-        {RADIUS_OPTIONS.map((r) => (
-          <button
-            key={r}
-            type="button"
-            role="radio"
-            aria-checked={radius === r}
-            onClick={() => onRadiusChange(r)}
-            className={chip(radius === r)}
-          >
-            {formatDistance(r)}
           </button>
         ))}
       </div>

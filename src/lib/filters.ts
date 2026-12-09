@@ -5,7 +5,3 @@ export type Category = (typeof CATEGORIES)[number];
 export function isCategory(value: string | null): value is Category {
   return value !== null && (CATEGORIES as readonly string[]).includes(value);
 }
-
-/** 반경 필터 (m) */
-export const RADIUS_OPTIONS = [300, 500, 1000] as const;
-export const DEFAULT_RADIUS = 500;

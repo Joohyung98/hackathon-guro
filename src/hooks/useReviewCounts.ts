@@ -30,10 +30,10 @@ function request(queries: string[]) {
 type AnyPlace = Pick<Place | VisitPlace, "id" | "name" | "address">;
 
 /**
- * 목록 가게들의 블로그 리뷰 수와 목록 안 백분위 점수.
- * 저장된 값이 없는 가게는 한 번에 서버에 묻는다.
+ * 가게들의 블로그 리뷰 수와 (리뷰 수를 아는 가게끼리의) 백분위 점수.
+ * request가 true면 저장된 값이 없는 가게를 서버에 묻는다 (목록에 표시된 가게만 묻도록).
  */
-export function useReviewCounts(places: AnyPlace[]) {
+export function useReviewCounts(places: AnyPlace[], { request: shouldRequest = true } = {}) {
   const list = useSyncExternalStore(
     reviewStore.subscribe,
     reviewStore.getSnapshot,
@@ -47,10 +47,10 @@ export function useReviewCounts(places: AnyPlace[]) {
   );
   const missingKey = missing.join("\n");
   useEffect(() => {
-    if (missing.length > 0) request(missing);
+    if (shouldRequest && missing.length > 0) request(missing);
     // 검색어 목록이 같으면 같은 요청
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missingKey]);
+  }, [missingKey, shouldRequest]);
 
   return useMemo(() => {
     const queryOf = new Map(places.map((p) => [p.id, reviewQuery(p)]));

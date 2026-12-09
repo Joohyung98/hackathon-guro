@@ -28,6 +28,7 @@ export default function MyPlacesView() {
         <KakaoMap
           center={center}
           places={saved}
+          fitToPlaces
           selectedId={selectedId}
           onSelect={setSelectedId}
           parkingSpots={parkingSpots}

@@ -8,13 +8,13 @@ import PlaceList from "@/components/PlaceList";
 import RandomPicker from "@/components/RandomPicker";
 import { useCurrentLocation, type LocationStatus } from "@/hooks/useCurrentLocation";
 import { useParkingFocus } from "@/hooks/useNearbyParking";
-import { usePlaces } from "@/hooks/usePlaces";
+import { usePlaces, type AreaSearch } from "@/hooks/usePlaces";
 import { useReviewCounts } from "@/hooks/useReviewCounts";
 import { useTaste } from "@/hooks/useTaste";
 import { DEFAULT_LOCATION } from "@/lib/constants";
-import { DEFAULT_RADIUS, type Category } from "@/lib/filters";
+import type { Category } from "@/lib/filters";
 import { joinReasons, matchesTaste, tasteReason, tasteWeight } from "@/lib/recommend";
-import type { LatLng, Place } from "@/lib/types";
+import type { LatLng, Place, Rect } from "@/lib/types";
 
 const STATUS_TEXT: Record<LocationStatus, string | null> = {
   loading: "내 위치를 확인하는 중…",
@@ -26,7 +26,6 @@ const STATUS_TEXT: Record<LocationStatus, string | null> = {
 export default function HomeView() {
   const [center, setCenter] = useState<LatLng>(DEFAULT_LOCATION);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [radius, setRadius] = useState<number>(DEFAULT_RADIUS);
   const [category, setCategory] = useState<Category | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const { taste, available: tasteAvailable } = useTaste();
@@ -45,24 +44,56 @@ export default function HomeView() {
   // 검색 기준: 지도에서 고른 위치 또는 도착지(둘 중 하나만 있음) > 내 위치 > (위치 확인이 끝났는데 없으면) 기본 위치
   const origin =
     pickedPoint ?? destination ?? location ?? (status === "loading" ? null : DEFAULT_LOCATION);
-  const { places, total, loading, error } = usePlaces(origin, radius, category);
+
+  // 검색 범위 = 지도 화면 (spec 10-11)
+  // viewRect: 지금 보이는 화면, search: 마지막으로 검색한 화면 + 그때의 기준 위치
+  const [viewRect, setViewRect] = useState<Rect | null>(null);
+  const [search, setSearch] = useState<AreaSearch | null>(null);
+  const [showResearch, setShowResearch] = useState(false);
+  // 위치를 못 받은 경우(기본 위치)는 지도가 움직이지 않으므로 처음 화면으로 검색
+  const activeSearch =
+    search ?? (origin && viewRect && status !== "success" ? { rect: viewRect, origin } : null);
+  const { places, total, truncated, loading, error } = usePlaces(activeSearch, category);
+
+  const handleViewChange = ({
+    rect,
+    reason,
+  }: {
+    rect: Rect;
+    reason: "center" | "user" | "app";
+  }) => {
+    if (reason === "center" && origin) {
+      // 내 위치·도착지·📌로 이동 → 그 화면 자동 검색
+      setSearch({ rect, origin });
+      setShowResearch(false);
+      listRef.current?.scrollTo({ top: 0 });
+    } else if (reason === "user") {
+      // 손으로 움직임 → 지금 결과는 그대로 두고 "다시 검색" 버튼
+      if (!search && activeSearch) setSearch(activeSearch);
+      setShowResearch(true);
+    }
+    setViewRect(rect);
+  };
+
+  const researchHere = () => {
+    if (!viewRect || !origin) return;
+    setSearch({ rect: viewRect, origin });
+    setShowResearch(false);
+    resetSelection();
+  };
 
   // 랜덤 후보: 취향 위주면 취향에 맞는 곳만 (없으면 전체)
   const tasteMatched = mode === "focus" ? places.filter((p) => matchesTaste(p, taste)) : places;
   const focusFallback =
     mode === "focus" && !loading && places.length > 0 && tasteMatched.length === 0;
   const pickPool = focusFallback ? places : tasteMatched;
-  // 블로그 리뷰 수 백분위 점수 (목록 전체 기준)
-  const { ranks: reviewRanks } = useReviewCounts(places);
+  // 블로그 리뷰 수 백분위 점수 (리뷰 수를 아는 가게끼리, 조회는 목록에서)
+  const { ranks: reviewRanks } = useReviewCounts(places, { request: false });
 
   // 필터를 바꾸면 이전 선택은 해제하고 목록을 맨 위로
   const resetSelection = () => {
     setSelectedId(null);
     listRef.current?.scrollTo({ top: 0 });
-  };
-  const changeRadius = (r: number) => {
-    setRadius(r);
-    resetSelection();
   };
   const changeCategory = (c: Category | null) => {
     setCategory(c);
@@ -127,7 +158,8 @@ export default function HomeView() {
           selectedId={selectedId}
           onSelect={selectPlace}
           parkingSpots={parkingSpots}
-          searchArea={origin ? { center: origin, radius } : null}
+          onViewChange={handleViewChange}
+          level="auto"
           destination={destination}
           onMapClick={setPendingPoint}
           pendingPoint={pendingPoint}
@@ -161,7 +193,19 @@ export default function HomeView() {
           )}
         </div>
 
-        {!statusText && !pickedPoint && !pendingPoint && !destination && (
+        {showResearch && (
+          <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-4">
+            <button
+              type="button"
+              onClick={researchHere}
+              className="pointer-events-auto rounded-full bg-white px-4 py-2 text-sm font-bold text-blue-600 shadow-lg active:scale-95 dark:bg-neutral-900 dark:text-blue-400"
+            >
+              🔄 이 지역에서 다시 검색
+            </button>
+          </div>
+        )}
+
+        {!showResearch && !statusText && !pickedPoint && !pendingPoint && !destination && (
           <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-4">
             <p className="rounded-full bg-white/85 px-3 py-1 text-xs text-neutral-600 shadow-sm dark:bg-neutral-900/85 dark:text-neutral-300">
               지도를 누르면 그 근처 맛집을 찾을 수 있어요
@@ -169,7 +213,7 @@ export default function HomeView() {
           </div>
         )}
 
-        {statusText && (
+        {!showResearch && statusText && (
           <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-4">
             <p className="max-w-full rounded-2xl bg-white/95 px-4 py-2 text-center text-sm text-neutral-700 shadow dark:bg-neutral-900/95 dark:text-neutral-200">
               {statusText}
@@ -204,8 +248,6 @@ export default function HomeView() {
         className="flex min-h-0 flex-1 flex-col border-t border-neutral-200 md:w-96 md:flex-none md:border-t-0 md:border-l dark:border-neutral-800"
       >
         <FilterBar
-          radius={radius}
-          onRadiusChange={changeRadius}
           category={category}
           onCategoryChange={changeCategory}
           taste={
@@ -225,8 +267,12 @@ export default function HomeView() {
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
           <PlaceList
             places={places}
-            summary={`가까운 순 ${places.length}곳${total > places.length ? ` (반경 안 전체 ${total}곳)` : ""}`}
-            loading={loading || origin === null}
+            summary={
+              truncated
+                ? `이 화면엔 ${total.toLocaleString("ko-KR")}곳이 있어 가까운 ${places.length}곳만 보여요. 지도를 확대하고 다시 검색하면 전부 볼 수 있어요.`
+                : `이 화면 ${places.length}곳 · 가까운 순`
+            }
+            loading={loading || activeSearch === null}
             error={error}
             selectedId={selectedId}
             onSelect={selectPlace}
