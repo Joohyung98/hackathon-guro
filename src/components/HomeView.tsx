@@ -2,16 +2,16 @@
 
 import { useRef, useState } from "react";
 import DestinationSearch from "@/components/DestinationSearch";
-import FilterBar from "@/components/FilterBar";
+import FilterBar, { type TasteMode } from "@/components/FilterBar";
 import KakaoMap from "@/components/KakaoMap";
 import PlaceList from "@/components/PlaceList";
 import RandomPicker from "@/components/RandomPicker";
 import { useCurrentLocation, type LocationStatus } from "@/hooks/useCurrentLocation";
 import { usePlaces } from "@/hooks/usePlaces";
-import { useVisits } from "@/hooks/useVisits";
+import { useTaste } from "@/hooks/useTaste";
 import { DEFAULT_LOCATION } from "@/lib/constants";
 import { DEFAULT_RADIUS, type Category } from "@/lib/filters";
-import { tasteReason, tasteWeight } from "@/lib/recommend";
+import { matchesTaste, tasteReason, tasteWeight } from "@/lib/recommend";
 import type { LatLng, Place } from "@/lib/types";
 
 const STATUS_TEXT: Record<LocationStatus, string | null> = {
@@ -27,17 +27,25 @@ export default function HomeView() {
   const [radius, setRadius] = useState<number>(DEFAULT_RADIUS);
   const [category, setCategory] = useState<Category | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const { stats } = useVisits();
-  const [tasteOn, setTasteOn] = useState(true);
-  const tasteActive = tasteOn && stats.total > 0;
+  const { taste, available: tasteAvailable } = useTaste();
+  const [tasteMode, setTasteMode] = useState<TasteMode>("weighted");
+  const mode: TasteMode = tasteAvailable ? tasteMode : "off";
   // 위치를 받으면 지도를 내 위치로 이동
-  const { location, status, request } = useCurrentLocation({ onLocate: setCenter });
+  const { location, status, request } = useCurrentLocation({
+    onLocate: setCenter,
+  });
 
   const [destination, setDestination] = useState<Place | null>(null);
 
   // 검색 기준: 도착지 > 내 위치 > (위치 확인이 끝났는데 없으면) 기본 위치
   const origin = destination ?? location ?? (status === "loading" ? null : DEFAULT_LOCATION);
   const { places, total, loading, error } = usePlaces(origin, radius, category);
+
+  // 랜덤 후보: 취향 위주면 취향에 맞는 곳만 (없으면 전체)
+  const tasteMatched = mode === "focus" ? places.filter((p) => matchesTaste(p, taste)) : places;
+  const focusFallback =
+    mode === "focus" && !loading && places.length > 0 && tasteMatched.length === 0;
+  const pickPool = focusFallback ? places : tasteMatched;
 
   // 필터를 바꾸면 이전 선택은 해제하고 목록을 맨 위로
   const resetSelection = () => {
@@ -60,7 +68,8 @@ export default function HomeView() {
   };
 
   const goToMyLocation = () => {
-    if (location) setCenter({ ...location }); // 새 객체 → 지도를 다시 이동
+    if (location)
+      setCenter({ ...location }); // 새 객체 → 지도를 다시 이동
     else request();
   };
 
@@ -99,11 +108,11 @@ export default function HomeView() {
         )}
 
         <RandomPicker
-          places={places}
+          places={pickPool}
           disabled={loading}
           onPick={setSelectedId}
-          weightOf={tasteActive ? (p) => tasteWeight(p, stats) : undefined}
-          reasonOf={tasteActive ? (p) => tasteReason(p, stats) : undefined}
+          weightOf={mode !== "off" ? (p) => tasteWeight(p, taste) : undefined}
+          reasonOf={mode !== "off" ? (p) => tasteReason(p, taste) : undefined}
         />
 
         <button
@@ -125,7 +134,19 @@ export default function HomeView() {
           onRadiusChange={changeRadius}
           category={category}
           onCategoryChange={changeCategory}
-          taste={stats.total > 0 ? { enabled: tasteOn, onToggle: () => setTasteOn((v) => !v) } : undefined}
+          taste={
+            tasteAvailable
+              ? {
+                  mode,
+                  onChange: setTasteMode,
+                  note: focusFallback
+                    ? "이 목록엔 취향에 맞는 곳이 없어 전체에서 뽑아요."
+                    : mode === "focus" && !loading
+                      ? `취향에 맞는 ${tasteMatched.length}곳에서 뽑아요.`
+                      : null,
+                }
+              : undefined
+          }
         />
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
           <PlaceList

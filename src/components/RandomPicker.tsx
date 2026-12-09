@@ -85,14 +85,12 @@ export default function RandomPicker({
               <>
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium text-amber-600">
-                      오늘은 여기 어때요? 🎉
-                      {reasonOf?.(picked) && (
-                        <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-900/60 dark:text-amber-100">
-                          {reasonOf(picked)}
-                        </span>
-                      )}
-                    </p>
+                    <p className="text-xs font-medium text-amber-600">오늘은 여기 어때요? 🎉</p>
+                    {reasonOf?.(picked) && (
+                      <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/60 dark:text-amber-100">
+                        {reasonOf(picked)}
+                      </p>
+                    )}
                     <div className="mt-1 flex items-baseline gap-2">
                       <span className="truncate text-lg font-bold">{picked.name}</span>
                       <span className="shrink-0 text-sm text-neutral-500">{picked.category}</span>
