@@ -91,7 +91,7 @@ export default function RandomPicker({ places, disabled, onPick, label = "🎲 �
                   <button
                     type="button"
                     onClick={roll}
-                    className="flex-1 rounded-lg border border-neutral-300 py-2 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    className="flex-1 rounded-lg border border-neutral-300 py-2 text-sm font-medium whitespace-nowrap hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                   >
                     다시 뽑기
                   </button>
@@ -99,9 +99,9 @@ export default function RandomPicker({ places, disabled, onPick, label = "🎲 �
                     href={picked.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex-1 rounded-lg bg-neutral-900 py-2 text-center text-sm font-medium text-white dark:bg-white dark:text-neutral-900"
+                    className="flex-1 rounded-lg bg-neutral-900 py-2 text-center text-sm font-medium whitespace-nowrap text-white dark:bg-white dark:text-neutral-900"
                   >
-                    카카오맵에서 보기
+                    카카오맵<span className="hidden sm:inline">에서 보기</span>
                   </a>
                   <button
                     type="button"

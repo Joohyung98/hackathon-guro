@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 오늘 뭐 먹지? 🍚
 
-## Getting Started
+내 위치 주변 맛집을 지도에서 찾고, 고민될 땐 랜덤으로 골라주고, 마음에 든 곳은 나만의 맛집 지도에 저장하는 웹 서비스.
 
-First, run the development server:
+**배포:** https://hackathon-guro-mauve.vercel.app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## 주요 기능
+
+- 현재 위치 기반 주변 음식점 지도·목록 (위치 권한이 없으면 구로디지털단지역 기준)
+- 카테고리(한식·중식·일식·양식·분식·카페·술집) / 반경(300m·500m·1km) 필터
+- 🎲 랜덤 추천 "오늘 뭐 먹지?"
+- ☆ 즐겨찾기 저장, `/my` 내 맛집 지도 (브라우저 localStorage)
+
+## 기술 스택
+
+Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · 카카오맵 JavaScript SDK · 카카오 로컬 API · Vercel
+
+## 로컬 실행
+
+1. [카카오 개발자 콘솔](https://developers.kakao.com)에서 앱을 만들고 JavaScript 키·REST API 키를 발급, JavaScript SDK 도메인에 `http://localhost:3000` 등록
+2. 프로젝트 루트에 `.env.local` 작성
+
+   ```
+   NEXT_PUBLIC_KAKAO_MAP_KEY=JavaScript_키
+   KAKAO_REST_API_KEY=REST_API_키
+   ```
+
+3. 실행
+
+   ```bash
+   npm install
+   npm run dev   # http://localhost:3000
+   ```
+
+## 구조
+
+```
+src/
+├─ app/
+│  ├─ page.tsx               # 메인 (주변 맛집)
+│  ├─ my/page.tsx            # 내 맛집
+│  └─ api/places/route.ts    # 주변 음식점 검색 API (카카오 로컬 API 프록시)
+├─ components/               # 지도, 목록, 필터, 랜덤 추천, 저장 버튼 등
+├─ hooks/                    # 현재 위치, 음식점 조회, 즐겨찾기
+└─ lib/                      # 카카오 API 호출, 즐겨찾기 저장소, 타입
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+기획과 진행 상황은 [spec.md](spec.md) 참고.

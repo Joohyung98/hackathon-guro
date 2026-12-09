@@ -24,7 +24,7 @@ export default function FilterBar({ radius, onRadiusChange, category, onCategory
       <div
         role="radiogroup"
         aria-label="카테고리"
-        className="flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]"
+        className="flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:flex-wrap md:overflow-visible"
       >
         {[null, ...CATEGORIES].map((c) => (
           <button
