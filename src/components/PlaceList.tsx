@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import PlaceDetail from "@/components/PlaceDetail";
 import PlaceThumb from "@/components/PlaceThumb";
 import SaveButton from "@/components/SaveButton";
+import { usePlaceInfos } from "@/hooks/usePlaceInfo";
 import { useVisits } from "@/hooks/useVisits";
 import { formatDistance } from "@/lib/format";
 import type { Place } from "@/lib/types";
@@ -32,6 +33,7 @@ export default function PlaceList({
 }: Props) {
   const itemRefs = useRef(new Map<string, HTMLLIElement>());
   const { stats } = useVisits();
+  const infos = usePlaceInfos();
 
   // 지도에서 마커를 누르면 목록의 해당 항목이 보이도록 스크롤
   useEffect(() => {
@@ -67,6 +69,7 @@ export default function PlaceList({
         {places.map((place) => {
           const selected = place.id === selectedId;
           const visits = stats.placeCount.get(place.id) ?? 0;
+          const canPark = infos.get(place.id)?.parking === "yes";
           return (
             <li
               key={place.id}
@@ -75,7 +78,9 @@ export default function PlaceList({
                 else itemRefs.current.delete(place.id);
               }}
               className={`scroll-mt-2 transition-colors ${
-                selected ? "bg-amber-50/60 dark:bg-amber-950/20" : "hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                selected
+                  ? "bg-amber-50/60 dark:bg-amber-950/20"
+                  : "hover:bg-neutral-50 dark:hover:bg-neutral-900"
               }`}
             >
               <div className="flex items-start">
@@ -92,10 +97,19 @@ export default function PlaceList({
                       <span className="shrink-0 text-xs text-neutral-500">{place.category}</span>
                     </div>
                     <p className="mt-0.5 truncate text-sm text-neutral-500">{place.address}</p>
-                    {visits > 0 && (
-                      <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                        방문 {visits}회
-                      </span>
+                    {(visits > 0 || canPark) && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {visits > 0 && (
+                          <span className="rounded bg-amber-100 px-1.5 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                            방문 {visits}회
+                          </span>
+                        )}
+                        {canPark && (
+                          <span className="rounded bg-blue-100 px-1.5 text-xs font-medium text-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                            🅿️ 주차가능
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                   {place.distance !== undefined && (

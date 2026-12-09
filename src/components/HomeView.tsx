@@ -7,6 +7,7 @@ import KakaoMap from "@/components/KakaoMap";
 import PlaceList from "@/components/PlaceList";
 import RandomPicker from "@/components/RandomPicker";
 import { useCurrentLocation, type LocationStatus } from "@/hooks/useCurrentLocation";
+import { useParkingFocus } from "@/hooks/useNearbyParking";
 import { usePlaces } from "@/hooks/usePlaces";
 import { useTaste } from "@/hooks/useTaste";
 import { DEFAULT_LOCATION } from "@/lib/constants";
@@ -76,6 +77,9 @@ export default function HomeView() {
   // 도착지 기준으로 보고 있을 때는 내 위치 안내를 숨긴다
   const statusText = destination ? null : STATUS_TEXT[status];
 
+  // 주차 불가·모름 가게를 고르면 지도에 그 가게 + 근처 주차장만
+  const parkingSpots = useParkingFocus(places, selectedId);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <div className="relative h-[50dvh] shrink-0 overflow-hidden md:h-auto md:flex-1">
@@ -85,6 +89,7 @@ export default function HomeView() {
           places={places}
           selectedId={selectedId}
           onSelect={setSelectedId}
+          parkingSpots={parkingSpots}
           searchArea={origin ? { center: origin, radius } : null}
           destination={destination}
           className="h-full"

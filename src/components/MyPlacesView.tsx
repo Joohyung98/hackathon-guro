@@ -6,6 +6,7 @@ import KakaoMap from "@/components/KakaoMap";
 import PlaceList from "@/components/PlaceList";
 import RandomPicker from "@/components/RandomPicker";
 import { useFavorites } from "@/hooks/useFavorites";
+import { useParkingFocus } from "@/hooks/useNearbyParking";
 import { DEFAULT_LOCATION } from "@/lib/constants";
 
 export default function MyPlacesView() {
@@ -15,6 +16,9 @@ export default function MyPlacesView() {
   // 저장한 곳이 있으면 지도가 그 마커들에 맞춰지므로 중심은 처음 한 번만 쓰인다
   const [center] = useState(DEFAULT_LOCATION);
 
+  // 주차 불가·모름 가게를 고르면 지도에 그 가게 + 근처 주차장만
+  const parkingSpots = useParkingFocus(saved, selectedId);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <div className="relative h-[50dvh] shrink-0 overflow-hidden md:h-auto md:flex-1">
@@ -23,6 +27,7 @@ export default function MyPlacesView() {
           places={saved}
           selectedId={selectedId}
           onSelect={setSelectedId}
+          parkingSpots={parkingSpots}
           className="h-full"
         />
         {saved.length > 0 && (

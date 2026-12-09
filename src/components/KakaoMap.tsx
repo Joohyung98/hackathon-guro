@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { kakaoRouteUrl } from "@/components/NearbyParking";
+import { formatDistance } from "@/lib/format";
 import { loadKakaoMaps } from "@/lib/kakao-loader";
 import type { LatLng, Place } from "@/lib/types";
 
@@ -13,6 +15,11 @@ type Props = {
   places?: Place[];
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
+  /**
+   * 선택한 가게 근처 주차장. 배열이면(빈 배열 포함) "주차 모드":
+   * 선택한 가게 마커만 남기고 주차장을 🅿️로 표시한다. null이면 평소처럼.
+   */
+  parkingSpots?: Place[] | null;
   /** 도착지 (🏁로 표시) */
   destination?: LatLng | null;
   /** 검색 반경을 원으로 표시 (기준 위치 + 반경 m) */
@@ -46,6 +53,27 @@ function createLabel(text: string) {
   return el;
 }
 
+function createParkingPin(spot: Place) {
+  const el = document.createElement("a");
+  el.href = kakaoRouteUrl(spot);
+  el.target = "_blank";
+  el.rel = "noreferrer";
+  el.title = `${spot.name} 길찾기`;
+  el.dataset.parkingPin = spot.id;
+  el.className =
+    "flex max-w-32 items-center gap-1 rounded-full border-2 border-white bg-blue-600 py-0.5 pr-2 pl-1 text-xs font-semibold whitespace-nowrap text-white shadow-md";
+  const icon = document.createElement("span");
+  icon.className =
+    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-blue-600";
+  icon.textContent = "P";
+  const text = document.createElement("span");
+  text.className = "truncate";
+  text.textContent =
+    spot.distance !== undefined ? `${spot.name} · ${formatDistance(spot.distance)}` : spot.name;
+  el.append(icon, text);
+  return el;
+}
+
 export default function KakaoMap({
   center,
   myLocation,
@@ -54,6 +82,7 @@ export default function KakaoMap({
   onSelect,
   searchArea,
   destination,
+  parkingSpots = null,
   level = 4,
   className,
 }: Props) {
@@ -174,6 +203,49 @@ export default function KakaoMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, places]);
 
+  const selectedPlace = selectedId ? places.find((p) => p.id === selectedId) : undefined;
+  const parkingMode = !!selectedPlace && parkingSpots !== null;
+
+  // 주차 모드: 선택한 가게 외 마커 숨김 (해제되면 다시 표시)
+  // 마커 효과보다 뒤에 선언해야 마커를 새로 만든 뒤 숨긴다
+  useEffect(() => {
+    if (!map || !parkingMode || !selectedId) return;
+    const markers = markersRef.current;
+    markers.forEach((m, id) => id !== selectedId && m.setMap(null));
+    return () => {
+      // 정리 시점의 마커만 다시 붙인다 (places가 바뀌어 지워진 마커는 이미 비어 있음)
+      markers.forEach((m) => m.setMap(map));
+    };
+  }, [map, places, parkingMode, selectedId]);
+
+  // 주차 모드: 근처 주차장 🅿️ + 가게와 주차장이 모두 보이게 범위 맞춤
+  useEffect(() => {
+    if (!map || !parkingMode || !selectedPlace || !parkingSpots) return;
+    const position = new kakao.maps.LatLng(selectedPlace.lat, selectedPlace.lng);
+    if (parkingSpots.length === 0) {
+      map.panTo(position);
+      return;
+    }
+    const bounds = new kakao.maps.LatLngBounds();
+    bounds.extend(position);
+    const overlays = parkingSpots.map((spot) => {
+      const latlng = new kakao.maps.LatLng(spot.lat, spot.lng);
+      bounds.extend(latlng);
+      return new kakao.maps.CustomOverlay({
+        position: latlng,
+        content: createParkingPin(spot),
+        map,
+        xAnchor: 0.1,
+        yAnchor: 0.5,
+        zIndex: 50,
+        clickable: true,
+      });
+    });
+    // 위: 검색창·가게 이름 말풍선, 오른쪽: 🅿️ 라벨이 오른쪽으로 뻗음, 아래: 추천 버튼
+    map.setBounds(bounds, 110, 130, 100, 30);
+    return () => overlays.forEach((o) => o.setMap(null));
+  }, [map, parkingMode, selectedPlace, parkingSpots]);
+
   // 선택된 음식점: 지도 이동 + 이름 말풍선 + 마커를 맨 위로
   useEffect(() => {
     if (!map || !selectedId) return;
@@ -181,7 +253,8 @@ export default function KakaoMap({
     if (!place) return;
 
     const position = new kakao.maps.LatLng(place.lat, place.lng);
-    map.panTo(position);
+    // 주차 모드에서는 범위 맞춤이 대신 이동한다
+    if (!parkingMode) map.panTo(position);
     const marker = markersRef.current.get(selectedId);
     marker?.setZIndex(100);
     const label = new kakao.maps.CustomOverlay({
@@ -196,7 +269,7 @@ export default function KakaoMap({
       label.setMap(null);
       marker?.setZIndex(0);
     };
-  }, [map, places, selectedId]);
+  }, [map, places, selectedId, parkingMode]);
 
   return (
     <div className={`relative ${className ?? ""}`}>

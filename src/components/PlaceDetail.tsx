@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import NearbyParking, { kakaoRouteUrl } from "@/components/NearbyParking";
+import NearbyParking from "@/components/NearbyParking";
 import PhotoStrip from "@/components/PhotoStrip";
 import { usePlaceInfo } from "@/hooks/usePlaceInfo";
 import { useVisits } from "@/hooks/useVisits";
@@ -17,6 +17,7 @@ export default function PlaceDetail({ place }: { place: Place }) {
   const { stats, add } = useVisits();
   const [visitDate, setVisitDate] = useState(todayKey);
   const [justRecorded, setJustRecorded] = useState<string | null>(null);
+  const [editingParking, setEditingParking] = useState(false);
 
   const visitCount = stats.placeCount.get(place.id) ?? 0;
   const parking = info?.parking;
@@ -24,11 +25,24 @@ export default function PlaceDetail({ place }: { place: Place }) {
   return (
     <div className="space-y-4 px-4 pt-1 pb-4" onClick={(e) => e.stopPropagation()}>
       {/* 가게 사진 · 메뉴판 사진 (다음 이미지 검색) */}
-      <PhotoStrip title="가게 사진" query={placeImageQuery(place)} emptyText="검색된 사진이 없어요." />
-      <PhotoStrip title="메뉴판" query={menuImageQuery(place)} emptyText="검색된 메뉴판 사진이 없어요." />
+      <PhotoStrip
+        title="가게 사진"
+        query={placeImageQuery(place)}
+        emptyText="검색된 사진이 없어요."
+      />
+      <PhotoStrip
+        title="메뉴판"
+        query={menuImageQuery(place)}
+        emptyText="검색된 메뉴판 사진이 없어요."
+      />
       <p className="-mt-2 text-xs text-neutral-500">
         사진이 맞지 않을 수 있어요.{" "}
-        <a href={place.url} target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400">
+        <a
+          href={place.url}
+          target="_blank"
+          rel="noreferrer"
+          className="text-blue-600 dark:text-blue-400"
+        >
           카카오맵에서 메뉴 보기 →
         </a>
       </p>
@@ -36,48 +50,57 @@ export default function PlaceDetail({ place }: { place: Place }) {
       {/* 주차 */}
       <section>
         <h3 className={sectionTitle}>주차</h3>
-        <div role="radiogroup" aria-label="주차 가능 여부" className="mb-2 flex gap-1.5">
-          {(
-            [
-              ["yes", "주차 가능"],
-              ["no", "주차 불가"],
-              [undefined, "모름"],
-            ] as const
-          ).map(([value, label]) => (
+        {parking === "yes" && !editingParking ? (
+          <div className="flex items-center gap-2">
+            <span className="rounded-md bg-blue-100 px-2 py-1 text-sm font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
+              🅿️ 주차가능
+            </span>
             <button
-              key={label}
               type="button"
-              role="radio"
-              aria-checked={parking === value}
-              onClick={() => update({ parking: value })}
-              className={`rounded-full border px-2.5 py-1 text-xs ${
-                parking === value
-                  ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
-                  : "border-neutral-300 text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
-              }`}
+              onClick={() => setEditingParking(true)}
+              className="text-xs text-neutral-500 underline underline-offset-2"
             >
-              {label}
+              변경
             </button>
-          ))}
-        </div>
-        {parking === "yes" ? (
-          <p className="text-sm text-neutral-600 dark:text-neutral-300">
-            가게에 주차할 수 있어요.{" "}
-            <a
-              href={kakaoRouteUrl(place)}
-              target="_blank"
-              rel="noreferrer"
-              className="text-blue-600 dark:text-blue-400"
-            >
-              가게로 길찾기 →
-            </a>
-          </p>
+          </div>
         ) : (
           <>
-            <p className="mb-1.5 text-xs text-neutral-500">
-              {parking === "no" ? "가게에 주차장이 없어요. " : ""}근처 주차장 (반경 500m)
-            </p>
-            <NearbyParking lat={place.lat} lng={place.lng} />
+            <div role="radiogroup" aria-label="주차 가능 여부" className="mb-2 flex gap-1.5">
+              {(
+                [
+                  ["yes", "주차 가능"],
+                  ["no", "주차 불가"],
+                  [undefined, "모름"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={parking === value}
+                  onClick={() => {
+                    update({ parking: value });
+                    setEditingParking(false);
+                  }}
+                  className={`rounded-full border px-2.5 py-1 text-xs ${
+                    parking === value
+                      ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
+                      : "border-neutral-300 text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {parking !== "yes" && (
+              <>
+                <p className="mb-1.5 text-xs text-neutral-500">
+                  {parking === "no" ? "가게에 주차장이 없어요. " : ""}근처 주차장 (반경 500m) ·
+                  지도에 🅿️로 표시돼요
+                </p>
+                <NearbyParking lat={place.lat} lng={place.lng} />
+              </>
+            )}
           </>
         )}
       </section>
@@ -119,11 +142,15 @@ export default function PlaceDetail({ place }: { place: Place }) {
             📞 {place.phone}
           </a>
         )}
-        <a href={place.url} target="_blank" rel="noreferrer" className="font-medium text-blue-600 dark:text-blue-400">
+        <a
+          href={place.url}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-blue-600 dark:text-blue-400"
+        >
           카카오맵에서 보기 →
         </a>
       </div>
-
     </div>
   );
 }
