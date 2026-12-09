@@ -6,6 +6,12 @@ declare namespace kakao.maps {
     getLng(): number;
   }
 
+  class LatLngBounds {
+    constructor();
+    extend(latlng: LatLng): void;
+    isEmpty(): boolean;
+  }
+
   interface MapOptions {
     center: LatLng;
     level?: number;
@@ -17,6 +23,8 @@ declare namespace kakao.maps {
     panTo(latlng: LatLng): void;
     getCenter(): LatLng;
     setLevel(level: number): void;
+    getLevel(): number;
+    setBounds(bounds: LatLngBounds, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number): void;
     relayout(): void;
   }
 
@@ -24,11 +32,13 @@ declare namespace kakao.maps {
     position: LatLng;
     map?: Map;
     title?: string;
+    zIndex?: number;
   }
 
   class Marker {
     constructor(options: MarkerOptions);
     setMap(map: Map | null): void;
+    setZIndex(zIndex: number): void;
   }
 
   interface CustomOverlayOptions {
@@ -38,12 +48,18 @@ declare namespace kakao.maps {
     yAnchor?: number;
     xAnchor?: number;
     zIndex?: number;
+    clickable?: boolean;
   }
 
   class CustomOverlay {
     constructor(options: CustomOverlayOptions);
     setMap(map: Map | null): void;
     setPosition(latlng: LatLng): void;
+  }
+
+  namespace event {
+    function addListener(target: object, type: string, handler: () => void): void;
+    function removeListener(target: object, type: string, handler: () => void): void;
   }
 
   function load(callback: () => void): void;

@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { loadKakaoMaps } from "@/lib/kakao-loader";
-import type { LatLng } from "@/lib/types";
+import type { LatLng, Place } from "@/lib/types";
 
 type Props = {
   /** 지도 중심. 새 객체가 들어오면 그 위치로 부드럽게 이동한다. */
   center: LatLng;
   /** 내 위치 (파란 점으로 표시). 없으면 표시하지 않음 */
   myLocation?: LatLng | null;
+  /** 마커로 표시할 음식점 */
+  places?: Place[];
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
   /** 1(가까이) ~ 14(멀리) */
   level?: number;
   className?: string;
@@ -22,10 +26,31 @@ function createMyLocationDot() {
   return el;
 }
 
-export default function KakaoMap({ center, myLocation, level = 4, className }: Props) {
+function createLabel(text: string) {
+  const el = document.createElement("div");
+  el.className =
+    "mb-12 max-w-48 truncate rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-semibold text-white shadow-lg";
+  el.textContent = text;
+  return el;
+}
+
+export default function KakaoMap({
+  center,
+  myLocation,
+  places = [],
+  selectedId,
+  onSelect,
+  level = 4,
+  className,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<kakao.maps.Map | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const markersRef = useRef(new Map<string, kakao.maps.Marker>());
+  const onSelectRef = useRef(onSelect);
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  });
 
   // 지도 생성 (최초 1회)
   useEffect(() => {
@@ -49,6 +74,14 @@ export default function KakaoMap({ center, myLocation, level = 4, className }: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 컨테이너 크기가 바뀌면(모바일 회전, 레이아웃 변경) 지도를 다시 그림
+  useEffect(() => {
+    if (!map || !containerRef.current) return;
+    const observer = new ResizeObserver(() => map.relayout());
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, [map]);
+
   // center가 바뀌면 지도 이동
   useEffect(() => {
     if (!map) return;
@@ -66,6 +99,54 @@ export default function KakaoMap({ center, myLocation, level = 4, className }: P
     });
     return () => overlay.setMap(null);
   }, [map, myLocation]);
+
+  // 음식점 마커 표시 + 전체가 보이도록 지도 범위 맞춤
+  useEffect(() => {
+    if (!map) return;
+    const markers = markersRef.current;
+    const bounds = new kakao.maps.LatLngBounds();
+    if (myLocation) bounds.extend(new kakao.maps.LatLng(myLocation.lat, myLocation.lng));
+
+    for (const place of places) {
+      const position = new kakao.maps.LatLng(place.lat, place.lng);
+      const marker = new kakao.maps.Marker({ position, map, title: place.name });
+      kakao.maps.event.addListener(marker, "click", () => onSelectRef.current?.(place.id));
+      markers.set(place.id, marker);
+      bounds.extend(position);
+    }
+    if (places.length > 0) map.setBounds(bounds, 40, 40, 40, 40);
+
+    return () => {
+      markers.forEach((m) => m.setMap(null));
+      markers.clear();
+    };
+    // 내 위치가 바뀔 때마다 범위를 다시 맞추지 않도록 places만 본다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, places]);
+
+  // 선택된 음식점: 지도 이동 + 이름 말풍선 + 마커를 맨 위로
+  useEffect(() => {
+    if (!map || !selectedId) return;
+    const place = places.find((p) => p.id === selectedId);
+    if (!place) return;
+
+    const position = new kakao.maps.LatLng(place.lat, place.lng);
+    map.panTo(position);
+    const marker = markersRef.current.get(selectedId);
+    marker?.setZIndex(100);
+    const label = new kakao.maps.CustomOverlay({
+      position,
+      content: createLabel(place.name),
+      map,
+      yAnchor: 1,
+      zIndex: 101,
+    });
+
+    return () => {
+      label.setMap(null);
+      marker?.setZIndex(0);
+    };
+  }, [map, places, selectedId]);
 
   return (
     <div className={`relative ${className ?? ""}`}>
